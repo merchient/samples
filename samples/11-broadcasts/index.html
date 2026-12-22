@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Sunpeak Yoga Studio" },
+  colors: { accent: "#047857" },
+  tools: ["n8n", "Twilio", "Google Sheets"],
+  timeZone: "America/Denver",                    // all times are the business's own clock
+  quietHours: { start: "20:00", end: "09:00" },  // no texts between these; the send waits until the end time
+  perMinute: 10,                                 // texts sent per minute at most
+  maxSegments: 4,                                // longest text allowed, in SMS segments
+  audiences: ["members", "beginners", "prenatal", "workshops"],
+  placeholders: ["first_name"],
+  fallbackName: "there",                         // used when a contact has no first name
+  optOutLine: "Reply STOP to opt out.",          // added to the end of every text
+  stopWords: ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPT OUT", "OPTOUT", "REMOVE"],
+  optOutReply: "You're unsubscribed from {business} texts and won't get any more. Reply START to join again.",
+  sampleData: {
+    demo: { message: "Hi {first_name}, Saturday's 8 AM flow class moves to 9:30 AM this week, same room. See you on the mat!", tag: "members" },
+    contacts: [
+      { id: "c01", name: "Ana Lindqvist", phone: "(406) 555-0101", consent: true, optedOut: false, tags: ["members", "workshops"] },
+      { id: "c02", name: "Ben Okafor", phone: "(406) 555-0102", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c03", name: "Carla Mendes", phone: "(406) 555-0103", consent: true, optedOut: false, tags: ["members", "prenatal"] },
+      { id: "c04", name: "Dev Raman", phone: "(406) 555-0104", consent: false, optedOut: false, tags: ["beginners"] },
+      { id: "c05", name: "Elif Aydin", phone: "(406) 555-0105", consent: true, optedOut: true, tags: ["members"] },
+      { id: "c06", name: "Farah Haddad", phone: "406-555-01", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c07", name: "Gus Novak", phone: "(406) 555-0107", consent: true, optedOut: false, tags: ["members", "beginners"] },
+      { id: "c08", name: "Hana Sato", phone: "+1 406 555 0108", consent: true, optedOut: false, tags: ["members", "workshops"] },
+      { id: "c09", name: "Ivan Petrov", phone: "406-555-0101", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c10", name: "Jun Park", phone: "(406) 555-0110", consent: true, optedOut: false, tags: ["beginners"] },
+      { id: "c11", name: "Kemi Adeyemi", phone: "(406) 555-0111", consent: true, optedOut: false, tags: ["members", "prenatal"] },
+      { id: "c12", name: "Leo Marchetti", phone: "555-0112", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c13", name: "Mira Kovac", phone: "(406) 555-0113", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c14", name: "Nate Holloway", phone: "(406) 555-0114", consent: false, optedOut: false, tags: ["members"] },
+      { id: "c15", name: "Olu Bankole", phone: "(406) 555-0115", consent: true, optedOut: false, tags: ["workshops"] },
+      { id: "c16", name: "Pia Svensson", phone: "(406) 555-0116", consent: true, optedOut: false, tags: ["members", "beginners"] },
+      { id: "c17", name: "Quinn Avery", phone: "(406) 555-0117", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c18", name: "Rosa Delgado", phone: "406.555.0118", consent: true, optedOut: false, tags: ["members", "workshops"] },
+      { id: "c19", name: "Sami Nasser", phone: "(406) 555-0119", consent: true, optedOut: true, tags: ["beginners"] },
+      { id: "c20", name: "Tess Whitlock", phone: "(406) 555-0120", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c21", name: "", phone: "(406) 555-0121", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c22", name: "Vik Anand", phone: "(406) 555-0122", consent: true, optedOut: false, tags: ["members", "prenatal"] },
+      { id: "c23", name: "Wren Calloway", phone: "(406) 555-0123", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c24", name: "Xavi Romero", phone: "(406) 555-0124", consent: true, optedOut: false, tags: ["members"] },
+      { id: "c25", name: "Yara Haddad", phone: "+14065550125", consent: true, optedOut: false, tags: ["members", "beginners"] }
+    ]
+  }
+};
+</script>
+<title>Opt-in broadcast campaigns · Working sample</title>
+<style>
+:root { --accent: #047857; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 62ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+label, legend { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { min-height: 110px; resize: vertical; }
+input[type="radio"] { width: auto; margin: 0 6px 0 0; accent-color: var(--accent); }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.radios { display: flex; gap: 16px; flex-wrap: wrap; }
+.radios label { display: flex; align-items: center; font-weight: 400; font-size: 15px; margin: 0; }
+.field { margin-bottom: 12px; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+.counter { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+button.demo { margin: 0 0 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre, .note pre { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.summary { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff); font-weight: 600; }
+.scroll { max-height: 460px; overflow-y: auto; }
+ul.sends { list-style: none; padding: 0; margin: 0; }
+ul.sends li { padding: 8px 0; border-top: 1px solid var(--line); }
+ul.sends li:first-child { border-top: 0; padding-top: 0; }
+.who { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+ul.skips { margin: 0; padding-left: 18px; font-size: 14px; }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; width: 100%; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+td.st-gets { color: var(--accent); font-weight: 600; }
+td.st-skip { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Opt-in broadcast campaigns</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Write one text for a group of contacts. It goes only to people who said yes, skips anyone who opted out or whose number is bad or repeated, sends a few per minute, and never at night. A reply like STOP opts that person out.</p>
+  <button type="button" class="primary demo" data-demo>Run the example: a text to members, now</button>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="msg-h">
+      <h2 id="msg-h">The text</h2>
+      <div class="field">
+        <label for="message">Message</label>
+        <textarea id="message" aria-describedby="counter err-message"></textarea>
+        <p id="counter" class="counter"></p>
+        <div class="chips"><button type="button" id="insert-name">Insert {first_name}</button></div>
+        <p id="err-message" class="field-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="audience">Audience</label>
+        <select id="audience" aria-describedby="err-tag"></select>
+        <p id="err-tag" class="field-error" hidden></p>
+      </div>
+      <fieldset class="field">
+        <legend>When</legend>
+        <div class="radios">
+          <label><input type="radio" name="when" value="now" checked>Send now</label>
+          <label><input type="radio" name="when" value="later">At a time</label>
+        </div>
+        <input id="at" type="datetime-local" aria-label="Send at" aria-describedby="err-at" hidden style="margin-top:8px">
+        <p id="err-at" class="field-error" hidden></p>
+      </fieldset>
+      <button type="button" id="preview" class="primary">Preview the send</button>
+      <p id="form-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-labelledby="send-h">
+      <h2 id="send-h">The send</h2>
+      <p id="res-empty" class="muted">Preview the send to see who gets the text, who is skipped and why, and when each text goes out.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <div id="summary" class="summary" data-result hidden></div>
+        <div id="sends" class="outbox"></div>
+        <div id="skipped" class="note"></div>
+        <div id="sheet" class="outbox"></div>
+      </div>
+    </section>
+
+    <section class="card wide" aria-labelledby="reply-h">
+      <h2 id="reply-h">A reply comes in</h2>
+      <div class="grid" style="gap:0 16px">
+        <div class="field">
+          <label for="reply-from">From</label>
+          <select id="reply-from"></select>
+        </div>
+        <div class="field">
+          <label for="reply-text">Reply</label>
+          <input id="reply-text" autocomplete="off" aria-describedby="reply-error">
+          <div class="chips" id="reply-chips"></div>
+        </div>
+      </div>
+      <button type="button" id="reply-send" class="primary">Receive this reply</button>
+      <p id="reply-error" class="error" role="alert" hidden></p>
+      <div id="reply-result" class="stack" style="margin-top:12px" aria-live="polite"></div>
+    </section>
+    <section class="card wide" aria-labelledby="contacts-h">
+      <h2 id="contacts-h">Contacts</h2>
+      <p class="muted" style="margin-top:0">From the contact sheet. Only people with consent who haven't opted out can get a text.</p>
+      <div id="contacts-box" class="tablebox"><table id="contacts"></table></div>
+    </section>
+
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> send these texts from your own number and contact sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MAX_CHARS = 2000;
+  const MAX_REPLY = 1600;
+
+  // Times are wall-clock strings "YYYY-MM-DDTHH:MM" on the business's own clock.
+  const WALL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+  const toMin = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0) / 60000;
+  const fromMin = (m) => new Date(m * 60000).toISOString().slice(0, 16);
+  const addMinutes = (s, n) => fromMin(toMin(s) + n);
+  const hhmm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  /** The time now on the business's clock, as "YYYY-MM-DDTHH:MM". */
+  const nowIn = (timeZone, d = new Date()) => d.toLocaleString('sv-SE', { timeZone, hourCycle: 'h23' }).slice(0, 16).replace(' ', 'T');
+  /** A business-clock time as a real instant (ISO, UTC), for the live workflow's Wait node. */
+  function wallToIso(w, timeZone) {
+    let t = toMin(w) * 60000;
+    for (let i = 0; i < 3; i++) t -= (toMin(nowIn(timeZone, new Date(t))) - toMin(w)) * 60000;
+    return new Date(t).toISOString();
+  }
+  function fmtTime(s) {
+    let h = +s.slice(11, 13);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${s.slice(14, 16)} ${ap}`;
+  }
+  const fmtDay = (s) => { const d = new Date(toMin(s.slice(0, 10) + 'T00:00') * 60000); return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const fmtWhen = (s) => `${fmtDay(s)}, ${fmtTime(s)}`;
+
+  /** Move a time out of quiet hours to the next allowed minute. */
+  function outOfQuiet(at, q = CFG.quietHours) {
+    const m = hhmm(at.slice(11)), s = hhmm(q.start), e = hhmm(q.end);
+    const day = at.slice(0, 10);
+    if (s > e) {
+      if (m >= s) return { at: fromMin(toMin(day + 'T' + q.end) + 1440), moved: true };
+      if (m < e) return { at: day + 'T' + q.end, moved: true };
+    } else if (s < e && m >= s && m < e) return { at: day + 'T' + q.end, moved: true };
+    return { at, moved: false };
+  }
+
+  // Drop control and text-direction characters so pasted text can't garble the page. Keeps line breaks.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  function normalizePhone(raw) {
+    raw = clean(raw);
+    if (!raw || raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const showPhone = (e164) => `+1 (${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+  const firstName = (name, cfg) => clean(name).split(/\s+/)[0] || cfg.fallbackName;
+  const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+
+  // SMS segments. GSM-7 texts: 160 units in one segment, 153 per segment when split; the extended
+  // characters take two units. Anything outside GSM-7 makes the whole text Unicode: 70, then 67 per segment.
+  const GSM = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+  const GSM_EXT = '^{}\\[~]|€\f';
+  function countSegments(text) {
+    let units = 0;
+    const odd = new Set();
+    for (const ch of text) {
+      if (GSM.includes(ch)) units += 1;
+      else if (GSM_EXT.includes(ch)) units += 2;
+      else odd.add(ch);
+    }
+    if (odd.size) {
+      const n = text.length;
+      return { encoding: 'Unicode', units: n, segments: n <= 70 ? 1 : Math.ceil(n / 67), unicodeChars: [...odd] };
+    }
+    return { encoding: 'GSM-7', units, segments: units <= 160 ? 1 : Math.ceil(units / 153), unicodeChars: [] };
+  }
+
+  /** The full text for one person: their name filled in, the opt-out line at the end. */
+  function personalise(template, name, cfg = CFG) {
+    const body = fill(clean(template), { first_name: firstName(name, cfg) });
+    return body.endsWith(cfg.optOutLine) ? body : body + '\n' + cfg.optOutLine;
+  }
+
+  /** Check what was written. input: { message, tag ('' = everyone), when: 'now'|'later', at } */
+  function validateBroadcast(input, now, cfg = CFG) {
+    const errors = {};
+    const message = clean(input.message);
+    if (!message) errors.message = 'Write a message first.';
+    else if (message.length > MAX_CHARS) errors.message = `That's too long for a text (${message.length.toLocaleString('en-US')} characters). Keep it to ${cfg.maxSegments} segments, about ${cfg.maxSegments * 153} characters.`;
+    else {
+      const unknown = [...new Set((message.match(/\{[^{}\s]*\}/g) || []).filter((p) => !cfg.placeholders.includes(p.slice(1, -1))))];
+      if (unknown.length) errors.message = `${unknown.join(', ')} isn't something we know for each contact. Use ${cfg.placeholders.map((p) => '{' + p + '}').join(' or ')}.`;
+      else {
+        const seg = countSegments(personalise(message, 'Christopher', cfg)).segments;
+        if (seg > cfg.maxSegments) errors.message = `That would be ${seg} segments per text. Keep it to ${cfg.maxSegments} or fewer.`;
+      }
+    }
+    const tag = clean(input.tag);
+    if (tag && !cfg.audiences.includes(tag)) errors.tag = 'Pick an audience from the list.';
+    let start = now;
+    if (input.when === 'later') {
+      const at = clean(input.at).slice(0, 16);
+      if (!WALL.test(at) || Number.isNaN(toMin(at))) errors.at = 'Pick a date and time for the send.';
+      else if (toMin(at) < toMin(now)) errors.at = 'That time has passed. Pick a later one, or send now.';
+      else start = at;
+    }
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, message, tag, start };
+  }
+
+  /** Who gets the text, who is skipped and why, and when each one goes out. */
+  function planBroadcast(input, contacts, now, cfg = CFG) {
+    const v = validateBroadcast(input, now, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const inAudience = contacts.filter((c) => !v.tag || (c.tags || []).includes(v.tag));
+    const optedOutNumbers = new Set(contacts.filter((c) => c.optedOut).map((c) => normalizePhone(c.phone)).filter(Boolean));
+    const seen = new Map();
+    const recipients = [];
+    const skipped = [];
+    const skip = (contact, code, reason) => skipped.push({ contact, code, reason });
+    for (const c of inAudience) {
+      const to = normalizePhone(c.phone);
+      if (!c.consent) skip(c, 'no-consent', 'No consent to texts on file.');
+      else if (c.optedOut) skip(c, 'opted-out', 'Opted out.');
+      else if (!to) skip(c, 'bad-number', `The number "${clean(c.phone).slice(0, 30)}" isn't a valid mobile number.`);
+      else if (optedOutNumbers.has(to)) skip(c, 'opted-out', 'This number opted out.');
+      else if (seen.has(to)) skip(c, 'duplicate', `Same number as ${seen.get(to).name || 'another contact'}: they get one text, not two.`);
+      else {
+        seen.set(to, c);
+        const body = personalise(v.message, c.name, cfg);
+        recipients.push({ contact: c, to, body, ...countSegments(body) });
+      }
+    }
+    const q = outOfQuiet(v.start, cfg.quietHours);
+    let slot = q.at;
+    let used = 0;
+    for (const r of recipients) {
+      if (used === cfg.perMinute) { slot = outOfQuiet(addMinutes(slot, 1), cfg.quietHours).at; used = 0; }
+      r.sendAt = slot;
+      used++;
+    }
+    const sheetRows = [
+      ...recipients.map((r) => ({ phone: r.to, name: r.contact.name, last_broadcast_at: r.sendAt, last_broadcast: 'sent' })),
+      ...skipped.map((x) => ({ phone: clean(x.contact.phone), name: x.contact.name, last_broadcast_at: '', last_broadcast: 'skipped: ' + x.code })),
+    ];
+    return {
+      ok: true, message: v.message, tag: v.tag, recipients, skipped, sheetRows,
+      schedule: { requested: v.start, start: q.at, quietMoved: q.moved, end: recipients.length ? recipients.at(-1).sendAt : q.at, perMinute: cfg.perMinute },
+      totals: { texts: recipients.length, segments: recipients.reduce((a, r) => a + r.segments, 0), audience: inAudience.length },
+    };
+  }
+
+  /**
+   * An incoming reply. STOP and the other stop words (whole message, any case, trailing punctuation ignored)
+   * opt the number out. alreadyOut: numbers already opted out, so the confirmation is never sent twice.
+   */
+  function handleReply(input, now, cfg = CFG, alreadyOut = []) {
+    const phone = normalizePhone(input.from);
+    if (!phone) return { ok: false, error: "That isn't a phone number we can match to a contact." };
+    const text = clean(input.text);
+    if (!text) return { ok: false, error: 'The reply is empty. Type what the contact texted back.' };
+    if (text.length > MAX_REPLY) return { ok: false, error: `That's longer than one text can be (${text.length.toLocaleString('en-US')} characters). A reply is up to ${MAX_REPLY}.` };
+    const word = text.toUpperCase().replace(/^[\s.!?,;:'"]+|[\s.!?,;:'"]+$/g, '').replace(/\s+/g, ' ');
+    if (!cfg.stopWords.includes(word)) {
+      return { ok: true, optOut: false, phone, note: 'Not an opt-out, so nothing changes. In the live build this reply goes to the inbox for a person to read.' };
+    }
+    if (alreadyOut.includes(phone)) {
+      return { ok: true, optOut: true, already: true, phone, note: 'This number has already opted out, so no second confirmation is sent.' };
+    }
+    return {
+      ok: true, optOut: true, phone, word,
+      reply: fill(cfg.optOutReply, { business: cfg.business.name }),
+      sheetRow: { phone, opted_out: 'TRUE', opted_out_at: now },
+    };
+  }
+
+  /** The contact list after a number opts out (every contact on that number). */
+  const applyOptOut = (contacts, phone) => contacts.map((c) => (normalizePhone(c.phone) === phone ? { ...c, optedOut: true } : c));
+
+  window.Sample = { countSegments, personalise, validateBroadcast, planBroadcast, handleReply, applyOptOut, normalizePhone, showPhone, outOfQuiet, nowIn, wallToIso, fmtWhen, fmtTime };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const fmtClock = (t) => S.fmtTime('2000-01-01T' + t).replace(':00', '');
+  const now = () => S.nowIn(CFG.timeZone);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Opt-in broadcast campaigns · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  let contacts = CFG.sampleData.contacts.map((c) => ({ ...c }));  // in memory only, gone on reload
+  let current = null;   // the last good preview
+  let lastInput = null;
+
+  const count = (tag) => contacts.filter((c) => !tag || c.tags.includes(tag)).length;
+  $('#audience').replaceChildren(
+    h('option', { value: '', textContent: `Everyone (${count('')})` }),
+    ...CFG.audiences.map((t) => h('option', { value: t, textContent: `${cap(t)} (${count(t)})` })));
+
+  // ── Counter ──
+  function updateCounter() {
+    const msg = $('#message').value;
+    if (!msg.trim()) { $('#counter').textContent = `Every text ends with "${CFG.optOutLine}"`; return; }
+    const seg = S.countSegments(S.personalise(msg.slice(0, 2000), 'Alex'));
+    const why = seg.encoding === 'Unicode' ? ` because of ${seg.unicodeChars.slice(0, 5).map((c) => `"${c}"`).join(' ')}` : '';
+    $('#counter').textContent = `${seg.units} characters with a first name and the opt-out line · ${seg.encoding}${why} · ${seg.segments} ${seg.segments === 1 ? 'segment' : 'segments'} per text`;
+  }
+  $('#message').addEventListener('input', updateCounter);
+  updateCounter();
+  $('#insert-name').addEventListener('click', () => {
+    const t = $('#message');
+    const at = t.selectionStart ?? t.value.length;
+    t.value = t.value.slice(0, at) + '{first_name}' + t.value.slice(t.selectionEnd ?? at);
+    t.focus();
+    updateCounter();
+  });
+  for (const r of document.querySelectorAll('input[name="when"]')) r.addEventListener('change', () => {
+    const later = document.querySelector('input[name="when"]:checked').value === 'later';
+    $('#at').hidden = !later;
+    if (later && !$('#at').value) $('#at').value = now();
+  });
+
+  // ── Contacts table ──
+  function renderContacts() {
+    const status = new Map();
+    if (current) {
+      for (const r of current.recipients) status.set(r.contact.id, ['st-gets', 'Gets it ' + S.fmtTime(r.sendAt)]);
+      for (const x of current.skipped) status.set(x.contact.id, ['st-skip', 'Skipped: ' + x.code.replace('-', ' ')]);
+    }
+    const yes = (b) => (b ? 'Yes' : 'No');
+    $('#contacts').replaceChildren(
+      h('thead', {}, h('tr', {}, ...['Name', 'Phone', 'Consent', 'Opted out', 'Tags', 'This send'].map((t) => h('th', { scope: 'col', textContent: t })))),
+      h('tbody', {}, ...contacts.map((c) => {
+        const [cls, st] = status.get(c.id) || ['', current ? 'Not in this audience' : '–'];
+        return h('tr', {},
+          h('td', { textContent: c.name || '(no name)' }), h('td', { textContent: c.phone }),
+          h('td', { textContent: yes(c.consent) }), h('td', { textContent: yes(c.optedOut) }),
+          h('td', { textContent: c.tags.join(', ') }), h('td', { className: cls, textContent: st }));
+      })));
+  }
+  renderContacts();
+
+  // ── Preview ──
+  function showErrors(errors) {
+    for (const [f, el] of [['message', '#message'], ['tag', '#audience'], ['at', '#at']]) {
+      const msg = errors[f];
+      $(el).setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+  }
+
+  function render(p) {
+    current = p;
+    const aud = p.tag ? cap(p.tag) : 'Everyone';
+    const sc = p.schedule;
+    const sum = $('#summary');
+    const moved = sc.quietMoved ? `Quiet hours (${fmtClock(CFG.quietHours.start)} to ${fmtClock(CFG.quietHours.end)}): moved from ${S.fmtWhen(sc.requested)}. ` : '';
+    const endTxt = sc.end.slice(0, 10) === sc.start.slice(0, 10) ? S.fmtTime(sc.end) : S.fmtWhen(sc.end);
+    sum.textContent = p.totals.texts
+      ? `${moved}${p.totals.texts} ${p.totals.texts === 1 ? 'text' : 'texts'} to ${aud}, ${sc.perMinute} per minute: ${S.fmtWhen(sc.start)} to ${endTxt}. ${p.skipped.length} skipped. ${p.totals.segments} segments in all.`
+      : `Nobody in ${aud} can get this text. ${p.skipped.length} skipped.`;
+
+    $('#sends').hidden = !p.totals.texts;
+    $('#sends').replaceChildren(
+      h('span', { className: 'tag', textContent: `${p.totals.texts} texts that would be sent by Twilio, ${sc.perMinute} per minute` }),
+      h('div', { className: 'scroll' }, h('ul', { className: 'sends' }, ...p.recipients.map((r) => h('li', {},
+        h('span', { className: 'who', textContent: `${r.contact.name || '(no name)'} · ${S.showPhone(r.to)} · ${S.fmtTime(r.sendAt)} · ${r.segments} ${r.segments === 1 ? 'segment' : 'segments'}` }),
+        h('pre', { textContent: r.body }))))));
+
+    $('#skipped').hidden = !p.skipped.length;
+    $('#skipped').replaceChildren(
+      h('span', { className: 'tag', textContent: `Skipped (${p.skipped.length}): nothing is sent to them` }),
+      h('ul', { className: 'skips' }, ...p.skipped.map((x) => h('li', { textContent: `${x.contact.name || '(no name)'}: ${/^[A-Z][a-z]/.test(x.reason) ? x.reason[0].toLowerCase() + x.reason.slice(1) : x.reason}` }))));
+
+    $('#sheet').replaceChildren(
+      h('span', { className: 'tag', textContent: `${p.sheetRows.length} sheet updates that would be saved in Google Sheets` }),
+      h('div', { className: 'tablebox scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, ...['phone', 'name', 'last_broadcast_at', 'last_broadcast'].map((t) => h('th', { scope: 'col', textContent: t })))),
+        h('tbody', {}, ...p.sheetRows.map((r) => h('tr', {}, ...['phone', 'name', 'last_broadcast_at', 'last_broadcast'].map((k) => h('td', { textContent: r[k] || '' }))))))));
+
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    sum.hidden = false;
+    renderContacts();
+  }
+
+  function hideResults() {
+    current = null;
+    $('#results').hidden = true;
+    $('#summary').hidden = true;
+    $('#res-empty').hidden = false;
+    renderContacts();
+  }
+
+  function preview(input, scroll) {
+    const p = S.planBroadcast(input, contacts, now());
+    if (!p.ok) {
+      showErrors(p.errors);
+      $('#form-error').textContent = 'Fix what is marked above. Nothing was sent.';
+      $('#form-error').hidden = false;
+      lastInput = null;
+      hideResults();
+      return;
+    }
+    showErrors({});
+    $('#form-error').hidden = true;
+    lastInput = input;
+    render(p);
+    if (scroll && window.innerWidth < 820) $('#send-h').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  const readForm = () => ({
+    message: $('#message').value, tag: $('#audience').value,
+    when: document.querySelector('input[name="when"]:checked').value, at: $('#at').value,
+  });
+  $('#preview').addEventListener('click', () => preview(readForm(), true));
+  $('[data-demo]').addEventListener('click', () => {
+    const d = CFG.sampleData.demo;
+    $('#message').value = d.message;
+    $('#audience').value = d.tag;
+    document.querySelector('input[name="when"][value="now"]').checked = true;
+    $('#at').hidden = true;
+    updateCounter();
+    preview(readForm(), true);
+  });
+
+  // ── Replies ──
+  $('#reply-from').replaceChildren(h('option', { value: '', textContent: 'Choose a contact' }),
+    ...contacts.map((c) => [c, S.normalizePhone(c.phone)]).filter(([, p]) => p)
+      .map(([c, p]) => h('option', { value: p, textContent: `${c.name || '(no name)'} · ${S.showPhone(p)}` })));
+  $('#reply-chips').replaceChildren(...['STOP', 'Unsubscribe', 'See you Saturday!'].map((t) =>
+    h('button', { type: 'button', textContent: t, onclick: () => { $('#reply-text').value = t; } })));
+
+  $('#reply-send').addEventListener('click', () => {
+    const from = $('#reply-from').value;
+    const err = $('#reply-error');
+    const out = $('#reply-result');
+    if (!from) { err.textContent = 'Choose who the reply is from.'; err.hidden = false; out.replaceChildren(); return; }
+    const already = contacts.filter((c) => c.optedOut).map((c) => S.normalizePhone(c.phone)).filter(Boolean);
+    const r = S.handleReply({ from, text: $('#reply-text').value }, now(), CFG, already);
+    if (!r.ok) { err.textContent = r.error; err.hidden = false; out.replaceChildren(); return; }
+    err.hidden = true;
+    if (!r.optOut || r.already) {
+      out.replaceChildren(h('div', { className: 'note' }, h('span', { className: 'tag', textContent: r.optOut ? 'Already opted out' : 'Not an opt-out' }), h('p', { style: 'margin:0', textContent: r.note })));
+      return;
+    }
+    contacts = S.applyOptOut(contacts, r.phone);
+    out.replaceChildren(
+      h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: `Confirmation text that would be sent to ${S.showPhone(r.phone)}` }), h('pre', { textContent: r.reply })),
+      h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: 'Sheet update that would be saved' }),
+        h('pre', { textContent: `phone: ${r.sheetRow.phone}\nopted_out: ${r.sheetRow.opted_out}\nopted_out_at: ${r.sheetRow.opted_out_at}` })));
+    if (lastInput) preview(lastInput, false); else renderContacts();
+  });
+})();
+</script>
+</body>
+</html>

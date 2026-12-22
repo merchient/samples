@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Maple Street Auto Care", sender: "Dee" },
+  colors: { accent: "#15803d" },
+  tools: ["n8n", "QuickBooks", "Gmail", "Twilio"],
+  timeZone: "America/Denver",                    // all times are the business's own clock
+  delayHours: 3,                                 // ask this many hours after the payment
+  maxDaysAfterPayment: 14,                       // paid longer ago than this: too late to ask
+  askEveryDays: 90,                              // never ask the same customer twice inside this
+  quietHours: { start: "20:00", end: "09:00" },  // no requests between these; they wait until the end time
+  optOutLine: "Reply STOP to opt out.",
+  // Placeholders: {first_name} {service} {business} {sender}. The review link stays a placeholder here.
+  messages: {
+    text: "Hi {first_name}, thanks for choosing {business} for your {service}. If you have a minute, a short review would help us a lot: [your review link]",
+    emailSubject: "Thanks for visiting {business}",
+    email: "Hi {first_name},\n\nThanks for bringing your car to {business} for your {service}. If you have a minute, we'd be grateful for a short review of how it went: [your review link]\n\nIf anything wasn't right, just reply to this email and I'll sort it out.\n\n{sender}, {business}"
+  },
+  sampleData: {
+    // Times are counted back from when the page opens. lastAskedDaysAgo: null = never asked.
+    invoices: [
+      { id: "INV-3301", customer: "Marcus Bell", email: "marcus.bell@example.com", mobile: "(406) 555-0151", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "Brake pads and rotors", amount: 486.20, paid: 486.20, paidHoursAgo: 5, status: "paid" },
+      { id: "INV-3302", customer: "Hannah Cole", email: "hannah.cole@example.com", mobile: "", smsConsent: false, optedOut: false, lastAskedDaysAgo: null, service: "Oil change and tire rotation", amount: 89.95, paid: 89.95, paidHoursAgo: 26, status: "paid" },
+      { id: "INV-3303", customer: "Owen Fitzgerald", email: "owen.fitz@example.org", mobile: "(406) 555-0153", smsConsent: false, optedOut: false, lastAskedDaysAgo: 200, service: "Battery replacement", amount: 214.00, paid: 214.00, paidHoursAgo: 20, status: "paid" },
+      { id: "INV-3304", customer: "Grace Liu", email: "grace.liu@example.com", mobile: "(406) 555-0154", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "Timing belt", amount: 1240.00, paid: 600.00, paidHoursAgo: 6, status: "partly paid" },
+      { id: "INV-3305", customer: "Samir Haddad", email: "samir.haddad@example.com", mobile: "(406) 555-0155", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "AC recharge", amount: 179.00, paid: 179.00, paidHoursAgo: 30, status: "refunded" },
+      { id: "INV-3306", customer: "Bea Thornton", email: "bea.thornton@example.com", mobile: "(406) 555-0156", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "Transmission service", amount: 389.50, paid: 389.50, paidHoursAgo: 10, status: "disputed" },
+      { id: "INV-3307", customer: "Luca Moretti", email: "luca.moretti@example.com", mobile: "(406) 555-0157", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "State inspection", amount: 45.00, paid: 45.00, paidHoursAgo: 1, status: "paid" },
+      { id: "INV-3308", customer: "Nadia Price", email: "nadia.price@example.com", mobile: "(406) 555-0158", smsConsent: true, optedOut: false, lastAskedDaysAgo: 40, service: "Wiper blades", amount: 38.00, paid: 38.00, paidHoursAgo: 30, status: "paid" },
+      { id: "INV-3309", customer: "Tom Reyes", email: "tom.reyes@example.com", mobile: "(406) 555-0159", smsConsent: true, optedOut: true, lastAskedDaysAgo: null, service: "Coolant flush", amount: 129.00, paid: 129.00, paidHoursAgo: 8, status: "paid" },
+      { id: "INV-3310", customer: "Marcus Bell", email: "marcus.bell@example.com", mobile: "(406) 555-0151", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "Cabin air filter", amount: 32.00, paid: 32.00, paidHoursAgo: 4, status: "paid" },
+      { id: "INV-3311", customer: "Ivy Shaw", email: "ivy.shaw@example.com", mobile: "(406) 555-0161", smsConsent: true, optedOut: false, lastAskedDaysAgo: null, service: "Suspension check", amount: 95.00, paid: 95.00, paidHoursAgo: 480, status: "paid" },
+      { id: "INV-3312", customer: "Kofi Mensah", email: "kofi.mensah@example", mobile: "", smsConsent: false, optedOut: false, lastAskedDaysAgo: null, service: "Headlight bulbs", amount: 54.00, paid: 54.00, paidHoursAgo: 7, status: "paid" }
+    ]
+  }
+};
+</script>
+<title>Review request after payment · Working sample</title>
+<style>
+:root { --accent: #15803d; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 62ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 15px; }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: 0 0 auto; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+button.demo { margin: 0 0 16px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox + .outbox { margin-top: 10px; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre, .note pre { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: pre-wrap; }
+.outbox .to { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.outbox .subject { margin: 0 0 6px; font-weight: 600; }
+.outbox .why { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.summary { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff); font-weight: 600; }
+.summary.none { background: #f1f3f5; border-color: var(--line); }
+ul.checks { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+ul.checks li { display: flex; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+ul.checks li:first-child { border-top: 0; }
+ul.checks .mark { flex: 0 0 auto; font-weight: 700; width: 3.2em; }
+ul.checks .yes .mark { color: var(--accent); }
+ul.checks .no .mark { color: var(--bad); }
+ul.checks .no { font-weight: 600; }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; width: 100%; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td button { font-size: 13px; padding: 3px 8px; margin: 4px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Review request after payment</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">When an invoice is paid in full, the customer gets one review request a few hours later: by text if they agreed to texts, otherwise by email. Nobody is asked twice in 90 days, and refunds, disputes and opt-outs are left alone. Check one invoice, or run today.</p>
+  <button type="button" class="primary demo" data-demo>Run the example: today's review requests</button>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="inv-h">
+      <h2 id="inv-h">Paid invoices</h2>
+      <p class="muted" style="margin-top:0" id="inv-note"></p>
+      <div id="invoices-box" class="tablebox"><table id="invoices"></table></div>
+      <button type="button" id="run-today" class="primary" style="margin-top:12px">Run today</button>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">Review requests</h2>
+      <p id="res-empty" class="muted">Check an invoice or run today to see who gets a request, when, and why or why not.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <div id="summary" class="summary" data-result hidden></div>
+        <ul id="checks" class="checks" hidden></ul>
+        <div id="sends"></div>
+        <div id="log" class="outbox"></div>
+        <div id="skips" class="note"></div>
+      </div>
+    </section>
+
+    <section class="card wide" aria-labelledby="pay-h">
+      <h2 id="pay-h">Record a payment</h2>
+      <form id="pay-form" novalidate autocomplete="off">
+        <div class="row2">
+          <div class="field"><label for="p-customer">Customer</label><input id="p-customer" name="customer" aria-describedby="err-customer"><p id="err-customer" class="field-error" hidden></p></div>
+          <div class="field"><label for="p-service">Work done</label><input id="p-service" name="service" placeholder="Wheel alignment" aria-describedby="err-service"><p id="err-service" class="field-error" hidden></p></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="p-email">Email <span class="opt">(optional)</span></label><input id="p-email" name="email" type="email" inputmode="email" aria-describedby="err-email"><p id="err-email" class="field-error" hidden></p></div>
+          <div class="field"><label for="p-mobile">Mobile <span class="opt">(optional)</span></label><input id="p-mobile" name="mobile" type="tel" inputmode="tel" aria-describedby="err-mobile"><p id="err-mobile" class="field-error" hidden></p></div>
+        </div>
+        <div class="field"><label class="check"><input type="checkbox" id="p-smsConsent" name="smsConsent">OK to text this customer</label></div>
+        <div class="row2">
+          <div class="field"><label for="p-amount">Invoice total ($)</label><input id="p-amount" name="amount" inputmode="decimal" aria-describedby="err-amount"><p id="err-amount" class="field-error" hidden></p></div>
+          <div class="field"><label for="p-paid">Paid ($)</label><input id="p-paid" name="paid" inputmode="decimal" aria-describedby="err-paid"><p id="err-paid" class="field-error" hidden></p></div>
+        </div>
+        <button type="submit" id="record" class="primary">Record the payment</button>
+        <p id="record-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own invoices, inbox and number.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Times are wall-clock strings "YYYY-MM-DDTHH:MM" on the business's own clock.
+  const toMin = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0) / 60000;
+  const fromMin = (m) => new Date(Math.round(m) * 60000).toISOString().slice(0, 16);
+  const addHours = (s, n) => fromMin(toMin(s) + n * 60);
+  const hhmm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  /** The time now on the business's clock, as "YYYY-MM-DDTHH:MM". */
+  const nowIn = (timeZone, d = new Date()) => d.toLocaleString('sv-SE', { timeZone, hourCycle: 'h23' }).slice(0, 16).replace(' ', 'T');
+  function fmtTime(s) {
+    let h = +s.slice(11, 13);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${s.slice(14, 16)} ${ap}`;
+  }
+  const fmtDay = (s) => { const d = new Date(toMin(s.slice(0, 10) + 'T00:00') * 60000); return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const fmtWhen = (s) => `${fmtDay(s)}, ${fmtTime(s)}`;
+
+  /** Move a time out of quiet hours to the next allowed minute. */
+  function outOfQuiet(at, q = CFG.quietHours) {
+    const m = hhmm(at.slice(11)), s = hhmm(q.start), e = hhmm(q.end);
+    const day = at.slice(0, 10);
+    if (s > e) {
+      if (m >= s) return { at: fromMin(toMin(day + 'T' + q.end) + 1440), moved: true };
+      if (m < e) return { at: day + 'T' + q.end, moved: true };
+    } else if (s < e && m >= s && m < e) return { at: day + 'T' + q.end, moved: true };
+    return { at, moved: false };
+  }
+
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max}.`;
+  const emailOk = (e) => e.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e) && /\.[^\s@.]{2,}$/.test(e);
+  function normalizePhone(raw) {
+    raw = clean(raw);
+    if (!raw || raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+  const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+  const plural = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
+
+  /** The example invoices, placed relative to now. */
+  function sampleInvoices(now, cfg = CFG) {
+    return cfg.sampleData.invoices.map(({ paidHoursAgo, lastAskedDaysAgo, ...inv }) => ({
+      ...inv, paidAt: addHours(now, -paidHoursAgo), lastAskedAt: lastAskedDaysAgo == null ? '' : addHours(now, -24 * lastAskedDaysAgo),
+    }));
+  }
+
+  /** One customer is the same person across invoices: by mobile, else email, else name. */
+  const customerKey = (inv) => normalizePhone(inv.mobile) || clean(inv.email).toLowerCase() || clean(inv.customer).toLowerCase();
+
+  function channelFor(inv) {
+    const mobile = normalizePhone(inv.mobile);
+    const email = clean(inv.email).toLowerCase();
+    if (mobile && inv.smsConsent) return { ok: true, channel: 'sms', to: mobile };
+    const why = !clean(inv.mobile) ? 'No mobile number' : !mobile ? `The mobile "${clip(clean(inv.mobile), 30)}" isn't valid` : 'Has a mobile but no consent to texts';
+    if (emailOk(email)) return { ok: true, channel: 'email', to: email, reason: `${why}, so this goes by email.` };
+    return { ok: false, reason: `${why}, and ${email ? `the email "${clip(email, 40)}" doesn't look right` : 'no email'}: nothing can be sent.` };
+  }
+
+  /**
+   * Who gets a review request, and why or why not. Each invoice gets every check listed;
+   * the first that fails is the reason. Earlier payments are looked at first, so a customer
+   * with two paid invoices gets one request, for the first.
+   */
+  function runReviews(invoices, now, cfg = CFG) {
+    const order = [...invoices].sort((a, b) => toMin(a.paidAt) - toMin(b.paidAt));
+    const asked = new Map();
+    const results = new Map();
+    for (const inv of order) {
+      const checks = [];
+      const add = (id, ok, text) => checks.push({ id, ok, text });
+      const paidInFull = inv.status !== 'partly paid' && Number(inv.paid) >= Number(inv.amount);
+      add('paid', paidInFull, paidInFull ? `Paid in full (${money(inv.amount)})` : `Not paid in full (${money(inv.paid)} of ${money(inv.amount)})`);
+      const bad = ['refunded', 'disputed'].includes(inv.status);
+      add('refund', !bad, bad ? `${inv.status === 'refunded' ? 'Refunded' : 'Disputed'}: no request` : 'Not refunded or disputed');
+      const hours = (toMin(now) - toMin(inv.paidAt)) / 60;
+      const hoursText = hours < 48 ? plural(Math.floor(hours), 'hour') : plural(Math.floor(hours / 24), 'day');
+      const ready = addHours(inv.paidAt, cfg.delayHours);
+      add('waited', true, hours >= cfg.delayHours ? `Paid ${hoursText} ago; requests go ${cfg.delayHours} hours after payment` : `Paid ${hours < 1 ? 'under an hour' : hoursText} ago: goes ${cfg.delayHours} hours after payment, at ${fmtTime(ready)}`);
+      const recent = hours <= cfg.maxDaysAfterPayment * 24;
+      add('recent', recent, recent ? `Paid within the last ${cfg.maxDaysAfterPayment} days` : `Paid ${hoursText} ago: too long ago to ask`);
+      const daysSince = inv.lastAskedAt ? Math.floor((toMin(now) - toMin(inv.lastAskedAt)) / 1440) : null;
+      const okAsked = daysSince === null || daysSince >= cfg.askEveryDays;
+      add('asked', okAsked, daysSince === null ? 'Never asked before' : okAsked ? `Last asked ${daysSince} days ago` : `Asked ${daysSince === 0 ? 'today' : daysSince + (daysSince === 1 ? ' day' : ' days') + ' ago'}: at most once every ${cfg.askEveryDays} days`);
+      add('optout', !inv.optedOut, inv.optedOut ? 'Opted out of messages' : 'Has not opted out');
+      const key = customerKey(inv);
+      const first = asked.get(key);
+      add('once', !first, first ? `Already getting one request for ${first}` : 'One request per customer');
+      const ch = channelFor(inv);
+      add('reach', ch.ok, ch.ok ? (ch.channel === 'sms' ? 'Mobile with consent: by text' : ch.reason.replace(/\.$/, '')) : ch.reason);
+
+      const failed = checks.find((c) => !c.ok);
+      if (failed) { results.set(inv.id, { invoice: inv, action: 'skip', reason: failed.text.replace(/\.?$/, '.'), checks }); continue; }
+      asked.set(key, inv.id);
+      const q = outOfQuiet(toMin(ready) > toMin(now) ? ready : now, cfg.quietHours);
+      const vars = { first_name: clean(inv.customer).split(/\s+/)[0] || 'there', service: lowerFirst(clean(inv.service)), business: cfg.business.name, sender: cfg.business.sender };
+      const due = toMin(q.at) <= toMin(now);
+      results.set(inv.id, {
+        invoice: inv, action: 'send', checks, due, sendAt: q.at, quietMoved: q.moved,
+        channel: ch.channel, to: ch.to, channelReason: ch.reason || '',
+        subject: ch.channel === 'email' ? fill(cfg.messages.emailSubject, vars) : undefined,
+        body: ch.channel === 'email' ? fill(cfg.messages.email, vars) : fill(cfg.messages.text, vars) + '\n' + cfg.optOutLine,
+        logRow: { date: q.at, invoice: inv.id, customer: clean(inv.customer), channel: ch.channel, to: ch.to, status: due ? 'sent' : 'scheduled' },
+      });
+    }
+    const list = invoices.map((inv) => results.get(inv.id));
+    const sends = list.filter((r) => r.action === 'send');
+    return { ok: true, now, results: list, sends, skipped: list.filter((r) => r.action === 'skip'), counts: { send: sends.length, now: sends.filter((r) => r.due).length } };
+  }
+
+  /** After a run: the customers who got (or are booked for) a request are marked asked, so they are never asked again soon. */
+  function applyRequests(invoices, run) {
+    const keys = new Map(run.sends.map((r) => [customerKey(r.invoice), r]));
+    return invoices.map((inv) => {
+      const r = keys.get(customerKey(inv));
+      if (!r) return inv;
+      return r.due ? { ...inv, lastAskedAt: r.sendAt } : inv;
+    });
+  }
+
+  /** Check a payment typed in. */
+  function validatePayment(input, invoices, now) {
+    const v = {};
+    for (const k of ['customer', 'email', 'mobile', 'service', 'amount', 'paid']) v[k] = clean(input[k]);
+    const errors = {};
+    if (!v.customer) errors.customer = 'Enter the customer name.';
+    else if (v.customer.length > 100) errors.customer = tooLong('Name', v.customer.length, 100);
+    if (!v.service) errors.service = 'Say what work was done.';
+    else if (v.service.length > 80) errors.service = tooLong('That', v.service.length, 80);
+    if (v.email && !emailOk(v.email)) errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    if (v.mobile && !normalizePhone(v.mobile)) errors.mobile = "That mobile number doesn't look right. Use 10 digits, like (406) 555-0142.";
+    if (!v.email && !v.mobile) errors.email = 'Give an email or a mobile number.';
+    const num = (s, field, label) => {
+      const a = s.replace(/[$,\s]/g, '');
+      if (!a) { errors[field] = `Enter the ${label}.`; return null; }
+      if (!/^\d+(\.\d{1,2})?$/.test(a)) { errors[field] = `Enter the ${label} in dollars, like 129.00.`; return null; }
+      if (Number(a) <= 0) { errors[field] = `The ${label} must be more than $0.`; return null; }
+      return Number(a);
+    };
+    const amount = num(v.amount, 'amount', 'invoice total');
+    const paid = num(v.paid, 'paid', 'amount paid');
+    if (amount != null && paid != null && paid > amount) errors.paid = `That's more than the invoice total (${money(amount)}). Check the amounts.`;
+    const ok = Object.keys(errors).length === 0;
+    const id = 'INV-' + (Math.max(3300, ...invoices.map((i) => +String(i.id).replace(/\D/g, '') || 0)) + 1);
+    return {
+      ok, errors,
+      invoice: ok ? { id, customer: v.customer, email: v.email.toLowerCase(), mobile: v.mobile, smsConsent: !!input.smsConsent, optedOut: false, lastAskedAt: '', service: v.service, amount, paid, paidAt: now, status: paid >= amount ? 'paid' : 'partly paid' } : null,
+    };
+  }
+
+  window.Sample = { sampleInvoices, runReviews, applyRequests, validatePayment, customerKey, nowIn, fmtWhen, fmtTime, money, outOfQuiet };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const showPhone = (e164) => `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+  const now = () => S.nowIn(CFG.timeZone);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Review request after payment · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  $('#inv-note').textContent = `From QuickBooks. Requests go ${CFG.delayHours} hours after payment, never between ${S.fmtTime('2000-01-01T' + CFG.quietHours.start).replace(':00', '')} and ${S.fmtTime('2000-01-01T' + CFG.quietHours.end).replace(':00', '')}.`;
+
+  let invoices = S.sampleInvoices(now());   // in memory only, gone on reload
+
+  const ago = (t) => {
+    const m = Math.max(0, (Date.parse(now() + 'Z') - Date.parse(t + 'Z')) / 60000);
+    return m < 60 ? 'just now' : m < 2880 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} days ago`;
+  };
+  function renderInvoices() {
+    $('#invoices').replaceChildren(
+      h('thead', {}, h('tr', {}, ...['Invoice', 'Customer', 'Total', 'Paid', 'Status', 'Paid when', 'Last asked'].map((t) => h('th', { scope: 'col', textContent: t })))),
+      h('tbody', {}, ...invoices.map((i) => h('tr', {},
+        h('td', { textContent: i.id }),
+        h('td', {}, h('div', { textContent: i.customer }), h('button', { type: 'button', dataset: { check: i.id }, textContent: 'Check this one' })),
+        h('td', { className: 'num', textContent: S.money(i.amount) }), h('td', { className: 'num', textContent: S.money(i.paid) }),
+        h('td', { textContent: i.status + (i.optedOut ? ', opted out' : '') }),
+        h('td', { textContent: ago(i.paidAt) }), h('td', { textContent: i.lastAskedAt ? ago(i.lastAskedAt) : 'never' })))));
+  }
+
+  function sendBox(r) {
+    const when = r.due ? `now (${S.fmtWhen(r.sendAt)})` : `at ${S.fmtWhen(r.sendAt)}`;
+    return h('div', { className: 'outbox' },
+      h('span', { className: 'tag', textContent: `${r.channel === 'sms' ? 'Text' : 'Email'} that would be sent ${when}` }),
+      h('p', { className: 'to', textContent: `To: ${r.channel === 'sms' ? showPhone(r.to) : r.to} · ${r.invoice.customer} · ${r.invoice.id}` }),
+      r.subject ? h('p', { className: 'subject', textContent: 'Subject: ' + r.subject }) : null,
+      h('pre', { textContent: r.body }),
+      r.channelReason || r.quietMoved ? h('p', { className: 'why', textContent: [r.channelReason, r.quietMoved ? 'Waits until morning: no messages in quiet hours.' : ''].filter(Boolean).join(' ') }) : null);
+  }
+  function logBox(rows) {
+    const cols = ['date', 'invoice', 'customer', 'channel', 'to', 'status'];
+    return [h('span', { className: 'tag', textContent: `${rows.length === 1 ? 'Row' : rows.length + ' rows'} that would be added to the review log` }),
+      h('div', { className: 'tablebox' }, h('table', {},
+        h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { scope: 'col', textContent: c })))),
+        h('tbody', {}, ...rows.map((r) => h('tr', {}, ...cols.map((c) => h('td', { textContent: r[c] })))))))];
+  }
+  function show() {
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    $('#summary').hidden = false;
+  }
+
+  /** One invoice: every check, then the message or the reason. */
+  function checkOne(id, scroll) {
+    const run = S.runReviews(invoices, now());
+    const r = run.results.find((x) => x.invoice.id === id);
+    if (!r) return;
+    const sum = $('#summary');
+    sum.className = 'summary' + (r.action === 'skip' ? ' none' : '');
+    sum.textContent = r.action === 'send'
+      ? `${r.invoice.customer} (${r.invoice.id}): review request by ${r.channel === 'sms' ? 'text' : 'email'}, ${r.due ? 'now' : S.fmtWhen(r.sendAt)}.`
+      : `${r.invoice.customer} (${r.invoice.id}): no review request. ${r.reason}`;
+    $('#checks').replaceChildren(...r.checks.map((c) => h('li', { className: c.ok ? 'yes' : 'no' },
+      h('span', { className: 'mark', textContent: c.ok ? 'Yes' : 'No' }), h('span', { textContent: c.text }))));
+    $('#checks').hidden = false;
+    $('#sends').replaceChildren(...(r.action === 'send' ? [sendBox(r)] : []));
+    $('#sends').hidden = r.action !== 'send';
+    $('#log').replaceChildren(...(r.action === 'send' ? logBox([r.logRow]) : []));
+    $('#log').hidden = r.action !== 'send';
+    $('#skips').hidden = true;
+    show();
+    if (scroll && window.innerWidth < 820) $('#res-h').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /** Every invoice: who gets a request today, who doesn't and why. */
+  function runToday(scroll) {
+    const run = S.runReviews(invoices, now());
+    const sum = $('#summary');
+    sum.className = 'summary' + (run.counts.send ? '' : ' none');
+    const later = run.counts.send - run.counts.now;
+    sum.textContent = `${run.counts.send} review requests: ${run.counts.now} now${later ? `, ${later} later` : ''}. ${run.skipped.length} ${run.skipped.length === 1 ? 'invoice gets' : 'invoices get'} none.`;
+    $('#checks').hidden = true;
+    $('#sends').replaceChildren(...run.sends.map(sendBox));
+    $('#sends').hidden = !run.sends.length;
+    $('#log').replaceChildren(...(run.sends.length ? logBox(run.sends.map((r) => r.logRow)) : []));
+    $('#log').hidden = !run.sends.length;
+    $('#skips').replaceChildren(h('span', { className: 'tag', textContent: `No request (${run.skipped.length})` }),
+      h('ul', {}, ...run.skipped.map((r) => h('li', { textContent: `${r.invoice.id} ${r.invoice.customer}: ${r.reason}` }))));
+    $('#skips').hidden = !run.skipped.length;
+    show();
+    if (scroll && window.innerWidth < 820) $('#res-h').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('#invoices').addEventListener('click', (e) => { const b = e.target.closest('[data-check]'); if (b) checkOne(b.dataset.check, true); });
+  $('#run-today').addEventListener('click', () => runToday(true));
+  $('[data-demo]').addEventListener('click', () => runToday(true));
+
+  const form = $('#pay-form');
+  const FIELDS = ['customer', 'service', 'email', 'mobile', 'amount', 'paid'];
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value]));
+    input.smsConsent = form.elements.smsConsent.checked;
+    const v = S.validatePayment(input, invoices, now());
+    for (const f of FIELDS) {
+      const msg = v.errors[f];
+      form.elements[f].setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+    if (!v.ok) {
+      const k = Object.keys(v.errors).length;
+      $('#record-error').textContent = `Fix the ${k === 1 ? 'field' : k + ' fields'} marked above. Nothing was recorded.`;
+      $('#record-error').hidden = false;
+      return;
+    }
+    $('#record-error').hidden = true;
+    invoices = [...invoices, v.invoice];
+    form.reset();
+    renderInvoices();
+    checkOne(v.invoice.id, true);
+  });
+
+  renderInvoices();
+})();
+</script>
+</body>
+</html>

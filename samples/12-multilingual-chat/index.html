@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Lotus Bay Eye Clinic" },
+  colors: { accent: "#0369a1" },
+  tools: ["n8n", "Twilio", "Claude", "Google Calendar"],
+  chat: { maxChars: 600, channel: "WhatsApp", team: "the clinic team" },
+  booking: { slotMinutes: 30, minNoticeHours: 2, visitType: "Eye exam", maxOffered: 3 },
+  languages: { en: "English", es: "Spanish", hi: "Hindi" },
+  // Words for each intent, in all three languages. Hindi words match anywhere in the message.
+  keywords: {
+    medical: ["pain", "painful", "hurt", "hurts", "hurting", "blurry", "blurred", "red", "itchy", "itch", "itching", "swollen", "swelling", "infection", "flashes", "floaters", "can't see", "cannot see", "vision loss", "lost vision", "bleeding", "discharge", "injury", "injured", "burning", "symptom", "symptoms", "diagnose", "diagnosis", "medicine", "medication", "eye drops", "glaucoma", "cataract", "cataracts",
+      "dolor", "duele", "duelen", "borrosa", "borroso", "rojo", "roja", "rojos", "rojas", "picazón", "pica", "pican", "hinchado", "hinchada", "hinchazón", "infección", "destellos", "manchas", "no veo", "veo mal", "sangre", "sangrado", "lesión", "golpe", "ardor", "arde", "síntoma", "síntomas", "medicamento", "medicina", "gotas", "catarata", "cataratas",
+      "दर्द", "धुंधला", "धुंधली", "धुँधला", "धुँधली", "लाल", "खुजली", "सूजन", "संक्रमण", "इन्फेक्शन", "चमक", "धब्बे", "दिखाई नहीं", "कम दिख", "दिखना बंद", "खून", "चोट", "जलन", "लक्षण", "दवा", "आई ड्रॉप"],
+    person: ["person", "human", "someone", "somebody", "staff", "receptionist", "talk to", "speak to", "call me",
+      "persona", "humano", "alguien", "recepción", "recepcionista", "hablar con",
+      "इंसान", "किसी से बात", "स्टाफ़", "स्टाफ", "रिसेप्शन"],
+    booking: ["book", "booking", "appointment", "appointments", "schedule", "see the doctor", "see a doctor", "come in",
+      "cita", "citas", "reservar", "agendar", "turno", "apartar",
+      "अपॉइंटमेंट", "बुक", "मिलना", "दिखाना", "चेकअप"]
+  },
+  text: {
+    greeting: { en: "Hello! This is {business}. Ask about our hours, fees, location or what to bring, or book an appointment. You can write in English, Spanish or Hindi.",
+      es: "¡Hola! Le escribe {business}. Puede preguntar por el horario, los precios, la ubicación o qué traer, o pedir una cita. Puede escribir en inglés, español o hindi.",
+      hi: "नमस्ते! यह {business} है। आप हमारे खुलने के समय, फ़ीस, पते या साथ लाने वाली चीज़ों के बारे में पूछ सकते हैं, या अपॉइंटमेंट बुक कर सकते हैं। आप हिंदी, अंग्रेज़ी या स्पेनिश में लिख सकते हैं।" },
+    askDay: { en: "Which day would you like to come in? We're open Monday to Saturday.", es: "¿Qué día le gustaría venir? Abrimos de lunes a sábado.", hi: "आप किस दिन आना चाहेंगे? क्लिनिक सोमवार से शनिवार तक खुला रहता है।" },
+    askPart: { en: "Would you prefer the morning or the afternoon?", es: "¿Prefiere por la mañana o por la tarde?", hi: "आपके लिए सुबह का समय ठीक रहेगा या दोपहर का?" },
+    morning: { en: "Morning", es: "Por la mañana", hi: "सुबह" },
+    afternoon: { en: "Afternoon", es: "Por la tarde", hi: "दोपहर" },
+    inMorning: { en: "in the morning", es: "por la mañana", hi: "सुबह" },
+    inAfternoon: { en: "in the afternoon", es: "por la tarde", hi: "दोपहर में" },
+    slotsOn: { en: "These times are open on {day}:", es: "Estos horarios están libres el {day}:", hi: "{day} को ये समय खाली हैं:" },
+    noneOn: { en: "Nothing is open on {day} {part}. Here are the next open times:", es: "No hay horarios libres el {day} {part}. Estos son los próximos horarios libres:", hi: "{day} को {part} कोई समय खाली नहीं है। ये अगले खाली समय हैं:" },
+    closed: { en: "We're closed on Sundays. Which other day suits you?", es: "Los domingos estamos cerrados. ¿Qué otro día le viene bien?", hi: "रविवार को क्लिनिक बंद रहता है। आपके लिए कौन-सा दूसरा दिन ठीक रहेगा?" },
+    askName: { en: "What name should I book the appointment under?", es: "¿A nombre de quién hago la cita?", hi: "अपॉइंटमेंट किस नाम से बुक करूँ?" },
+    badName: { en: "Please send just the patient's name, for example: Maria Lopez.", es: "Envíeme solo el nombre del paciente, por ejemplo: María López.", hi: "कृपया सिर्फ़ मरीज़ का नाम भेजें, जैसे: प्रिया शर्मा।" },
+    booked: { en: "Done. Your appointment is on {when}, under the name {name}. Please arrive 10 minutes early.",
+      es: "Listo. Su cita es el {when}, a nombre de {name}. Por favor, llegue 10 minutos antes.",
+      hi: "हो गया। {name} के नाम से आपका अपॉइंटमेंट {when} बुक हो गया है। कृपया 10 मिनट पहले पहुँचें।" },
+    reask: { en: "Sorry, I didn't catch that.", es: "Perdone, no le entendí.", hi: "माफ़ कीजिए, यह बात समझ नहीं आई।" },
+    thanks: { en: "You're welcome! Just ask if you need anything else.", es: "¡De nada! Si necesita algo más, escríbame.", hi: "कोई बात नहीं! और कुछ पूछना हो तो बताइए।" },
+    medical: { en: "I can't answer medical questions here, so I've passed your message to our clinic team. They will reply to you here. If you have sudden vision loss, severe eye pain or an eye injury, call 911 now.",
+      es: "No puedo responder preguntas médicas por este medio, así que envié su mensaje al equipo de la clínica. Le responderán por aquí. Si perdió la vista de repente, tiene un dolor fuerte en el ojo o se lastimó el ojo, llame al 911 ahora.",
+      hi: "यहाँ मेडिकल सवालों के जवाब नहीं दिए जा सकते, इसलिए आपका संदेश हमारी क्लिनिक टीम को भेज दिया गया है। वे आपको यहीं जवाब देंगे। अगर अचानक दिखना बंद हो गया है, आँख में तेज़ दर्द है या आँख में चोट लगी है, तो अभी 911 पर कॉल करें।" },
+    nomatch: { en: "I don't have an answer to that, so I've passed your message to a person at the clinic. They will reply to you here.",
+      es: "No tengo la respuesta a eso, así que envié su mensaje a una persona de la clínica. Le responderán por aquí.",
+      hi: "इस सवाल का जवाब मेरे पास नहीं है, इसलिए आपका संदेश क्लिनिक की टीम को भेज दिया गया है। वे आपको यहीं जवाब देंगे।" },
+    person: { en: "Of course. I've passed your message to a person at the clinic. They will reply to you here.",
+      es: "Claro. Envié su mensaje a una persona de la clínica. Le responderá por aquí.",
+      hi: "ज़रूर। आपका संदेश क्लिनिक की टीम को भेज दिया गया है। वे आपको यहीं जवाब देंगे।" },
+    errorEmpty: { en: "Type a message first, or tap one of the examples.", es: "Escriba un mensaje primero, o toque uno de los ejemplos.", hi: "पहले कोई संदेश लिखें, या कोई उदाहरण चुनें।" },
+    errorLong: { en: "That message is too long ({n} characters). Keep it under {max}.", es: "Ese mensaje es demasiado largo ({n} caracteres). Escriba menos de {max}.", hi: "यह संदेश बहुत लंबा है ({n} अक्षर)। इसे {max} अक्षरों से छोटा रखें।" }
+  },
+  // Sent in English when the patient writes in a language the clinic doesn't support.
+  unsupportedReply: "Sorry, I can only reply in English, Spanish or Hindi. I've passed your message to a person at the clinic, who will reply to you here.",
+  sampleData: {
+    patient: { phone: "+1 406 555 0142" },
+    // Opening hours (Sunday closed) and the times already booked in the sample calendar, every week.
+    hours: { Mon: ["09:00", "18:00"], Tue: ["09:00", "18:00"], Wed: ["09:00", "18:00"], Thu: ["09:00", "18:00"], Fri: ["09:00", "18:00"], Sat: ["09:00", "13:00"] },
+    booked: {
+      Mon: ["09:00", "09:30", "10:00", "11:00", "12:00", "14:00", "14:30", "15:00", "16:00", "16:30", "17:00"],
+      Tue: ["09:00", "10:00", "10:30", "13:00", "13:30", "15:00", "16:00", "17:30"],
+      Wed: ["09:00", "09:30", "11:00", "11:30", "14:00", "15:30", "16:00"],
+      Thu: ["10:00", "10:30", "11:00", "12:00", "12:30", "15:00", "17:00"],
+      Fri: ["09:00", "09:30", "10:00", "12:00", "13:30", "14:00", "16:30", "17:00"],
+      Sat: ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"]
+    },
+    // The FAQ, written in all three languages. Answers are sent word for word.
+    faq: [
+      { id: "hours",
+        keywords: ["hours", "opening", "open", "close", "closing", "what time", "horario", "horarios", "abren", "abierto", "abiertos", "cierran", "a qué hora", "खुल", "टाइमिंग", "कितने बजे"],
+        answer: {
+          en: "We're open Monday to Friday, 9:00 AM to 6:00 PM, and Saturday, 9:00 AM to 1:00 PM. We're closed on Sundays.",
+          es: "Abrimos de lunes a viernes, de 9:00 a 18:00, y los sábados, de 9:00 a 13:00. Los domingos estamos cerrados.",
+          hi: "क्लिनिक सोमवार से शुक्रवार सुबह 9 बजे से शाम 6 बजे तक, और शनिवार को सुबह 9 बजे से दोपहर 1 बजे तक खुला रहता है। रविवार को क्लिनिक बंद रहता है।" } },
+      { id: "fees",
+        keywords: ["fee", "fees", "cost", "costs", "price", "prices", "how much", "charge", "insurance", "pay", "precio", "precios", "cuesta", "cuánto", "tarifa", "costo", "cobran", "seguro", "pagar", "फ़ीस", "फीस", "कितना", "कितनी", "पैसे", "खर्च", "शुल्क", "कीमत", "चार्ज", "बीमा", "इंश्योरेंस"],
+        answer: {
+          en: "A full eye exam is $120. A contact lens fitting is $60 extra, and a follow-up visit is $45. If you have vision insurance, bring the card and we'll check what it covers before the exam.",
+          es: "Un examen completo de la vista cuesta $120. La adaptación de lentes de contacto cuesta $60 adicionales, y una consulta de seguimiento, $45. Si tiene seguro de la vista, traiga la tarjeta y antes del examen revisaremos qué cubre.",
+          hi: "आँखों की पूरी जाँच की फ़ीस $120 है। कॉन्टैक्ट लेंस की फ़िटिंग के लिए $60 अलग से लगते हैं, और फ़ॉलो-अप विज़िट की फ़ीस $45 है। अगर आपके पास आँखों का बीमा है, तो उसका कार्ड साथ लाएँ। जाँच से पहले हम देख लेंगे कि बीमे में क्या-क्या शामिल है।" } },
+      { id: "location",
+        keywords: ["where", "address", "located", "location", "parking", "park", "directions", "dónde", "dirección", "ubicación", "ubicados", "estacionamiento", "estacionar", "llegar", "कहाँ", "कहां", "पता क्या", "पता बताइए", "पार्किंग", "रास्ता", "लोकेशन", "एड्रेस"],
+        answer: {
+          en: "We're at 240 Harbor View Road, Suite 3, on the second floor. Parking is behind the building, and there's an elevator by the back entrance.",
+          es: "Estamos en 240 Harbor View Road, Suite 3, en el segundo piso. Hay estacionamiento detrás del edificio y un elevador junto a la entrada trasera.",
+          hi: "हमारा पता है: 240 हार्बर व्यू रोड, सुइट 3, दूसरी मंज़िल। बिल्डिंग के पीछे पार्किंग है, और पीछे वाले दरवाज़े के पास लिफ़्ट है।" } },
+      { id: "bring",
+        keywords: ["bring", "documents", "what do i need", "traer", "llevar", "documentos", "qué necesito", "साथ लाना", "साथ लाऊँ", "क्या लाना", "क्या लाऊँ", "क्या लाएँ", "दस्तावेज़", "कागज़"],
+        answer: {
+          en: "Please bring a photo ID, your insurance card if you have one, the glasses or contact lenses you wear now, and a list of the medicines you take. Your pupils may be dilated, so bring sunglasses and, if you can, someone who can drive you home.",
+          es: "Traiga una identificación con foto, su tarjeta del seguro si tiene una, los anteojos o lentes de contacto que usa ahora y una lista de los medicamentos que toma. Es posible que le dilaten las pupilas, así que traiga lentes de sol y, si puede, venga con alguien que pueda manejar de regreso a casa.",
+          hi: "कृपया ये चीज़ें साथ लाएँ: फ़ोटो वाला पहचान पत्र, बीमा कार्ड (अगर है), जो चश्मा या कॉन्टैक्ट लेंस आप अभी इस्तेमाल करते हैं, और आपकी दवाइयों की सूची। जाँच में आँखों की पुतलियाँ फैलाई जा सकती हैं, इसलिए धूप का चश्मा भी लाएँ, और हो सके तो किसी ऐसे व्यक्ति को साथ लाएँ जो आपको गाड़ी चलाकर घर ले जा सके।" } }
+    ]
+  }
+};
+</script>
+<title>Multilingual chat assistant · Working sample</title>
+<style>
+:root { --accent: #0369a1; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0; font-size: 16px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 20px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; flex: 0 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.chips .label { font-size: 14px; color: var(--muted); align-self: center; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 8px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; background: #fff; white-space: normal; }
+.outbox .tag, .msg .tag { display: block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox dl { margin: 0; font-size: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; }
+.outbox dt { color: var(--muted); }
+.outbox dd { margin: 0; white-space: pre-wrap; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.phone { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #efeae2; }
+.phone .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--accent); color: #fff; }
+.phone .bar .dot { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .25); flex: 0 0 auto; }
+.phone .bar small { display: block; font-size: 12px; opacity: .85; font-weight: 400; }
+.chat { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 180px; }
+.msg { max-width: 88%; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; box-shadow: 0 1px 0 rgba(0, 0, 0, .06); }
+.msg p { margin: 0; }
+.msg p + p { margin-top: 8px; }
+.msg.you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 14%, #fff); border-top-right-radius: 2px; }
+.msg.bot { align-self: flex-start; background: #fff; border-top-left-radius: 2px; }
+.msg.bot.outbox { border: 0; margin-top: 0; padding: 8px 10px; }
+.msg .meta { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: normal; }
+.msg .meta strong { color: var(--accent); font-weight: 600; }
+#choices { margin: 0; padding: 0 12px 12px; }
+#choices:empty { display: none; }
+#choices button { border-color: var(--accent); color: var(--accent); background: #fff; border-radius: 18px; }
+.ask { display: flex; gap: 8px; padding: 10px 12px; background: #f0f2f5; }
+.ask .primary { border-radius: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions .primary { flex: 1 1 auto; }
+.how { margin: 16px 0 0; padding: 12px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.how strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Multilingual chat assistant</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A patient writes in English, Spanish or Hindi. The assistant spots the language, answers from a short FAQ written in all three, and books appointments in the patient's language. Medical questions, other languages and anything the FAQ doesn't cover go to the clinic team.</p>
+
+  <section class="card" aria-labelledby="chat-h">
+    <div class="phone">
+      <div class="bar"><span class="dot" aria-hidden="true"></span><h2 id="chat-h"><span data-bind="business"></span><small>Chat assistant</small></h2></div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="chips" id="choices" aria-label="Quick replies"></div>
+      <div class="ask">
+        <input id="message" placeholder="Type a message" aria-label="Your message" autocomplete="off">
+        <button type="button" id="send" class="primary">Send</button>
+      </div>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="primary" data-demo>Run the example (Spanish)</button>
+      <button type="button" id="restart">Start over</button>
+    </div>
+    <div class="chips" id="suggest" aria-label="Example messages"><span class="label">Try:</span></div>
+    <p class="how"><strong>How this sample answers:</strong> the language is picked from the script and common words, and answers come word for word from the FAQ. The live version uses an AI model (<span data-bind="model"></span>) to word the replies and understand more ways of asking, still only from the FAQ. Medical questions never go to the model; they go to the clinic team.</p>
+  </section>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own number, FAQ and calendar.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const NAMES = {
+    en: { days: DAYS, months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] },
+    es: { days: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] },
+    hi: { days: ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'], months: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'] },
+  };
+  // Weekday words a patient might type, by day index (0 = Sunday).
+  const DAY_WORDS = [
+    ['sunday', 'sun', 'domingo', 'रविवार', 'इतवार'],
+    ['monday', 'mon', 'lunes', 'सोमवार'],
+    ['tuesday', 'tue', 'tues', 'martes', 'मंगलवार'],
+    ['wednesday', 'wed', 'miercoles', 'बुधवार'],
+    ['thursday', 'thu', 'thur', 'thurs', 'jueves', 'गुरुवार', 'बृहस्पतिवार'],
+    ['friday', 'fri', 'viernes', 'शुक्रवार'],
+    ['saturday', 'sat', 'sabado', 'शनिवार'],
+  ];
+  // Common words used to tell Latin-script languages apart (accents removed).
+  const COMMON = {
+    en: 'the is are what when where how do does you your i my can could open appointment book hours please thanks thank hello hi want need have time today tomorrow morning afternoon much cost bring eye eyes exam would like for and with it there parking on an of to sell'.split(' '),
+    es: 'el la los las de del que es son cual cuando donde como cuanto cuanta puedo quiero necesito una un cita hola gracias por favor para horario hoy manana tarde tienen abren ustedes usted mi con al ojos ojo vista examen consulta buenos buenas dias estan tengo hay cuesta traer su sus lo le y muy lunes martes miercoles jueves viernes sabado domingo venden hablar persona'.split(' '),
+    French: 'bonjour bonsoir je voudrais merci vous vos votre est rendez avez etes quand quels quelle combien plait ouvert ouverte heures oui suis nous'.split(' '),
+    German: 'hallo ich mochte einen termin danke bitte wann haben sie guten tag ist wie viel kostet offnungszeiten brauche'.split(' '),
+    Portuguese: 'ola obrigado obrigada voce voces gostaria marcar quanto custa tenho preciso onde'.split(' '),
+    Italian: 'ciao buongiorno buonasera vorrei grazie prenotare appuntamento sono orari aperti'.split(' '),
+  };
+  const SCRIPTS = [
+    ['Devanagari', /\p{Script=Devanagari}/u], ['Latin', /\p{Script=Latin}/u], ['Arabic', /\p{Script=Arabic}/u],
+    ['Japanese', /[\p{Script=Hiragana}\p{Script=Katakana}]/u], ['Chinese', /\p{Script=Han}/u], ['Korean', /\p{Script=Hangul}/u],
+    ['Russian', /\p{Script=Cyrillic}/u], ['Bengali', /\p{Script=Bengali}/u], ['Punjabi', /\p{Script=Gurmukhi}/u],
+    ['Gujarati', /\p{Script=Gujarati}/u], ['Tamil', /\p{Script=Tamil}/u], ['Telugu', /\p{Script=Telugu}/u],
+    ['Thai', /\p{Script=Thai}/u], ['Hebrew', /\p{Script=Hebrew}/u], ['Greek', /\p{Script=Greek}/u],
+  ];
+  const SCRIPT_REASON = { Chinese: 'Chinese characters', Japanese: 'Japanese script', Russian: 'Cyrillic script (Russian or similar)' };
+  const DAY_MS = 86400000;
+  const HOUR_MS = 3600000;
+
+  // Drop control and text-direction characters so pasted text can't garble anything.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
+  const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = (s) => s.match(/[\p{L}\p{M}0-9']+/gu) || [];
+  const isDeva = (s) => /[\u0900-\u097F]/.test(s);
+  // A keyword is in the text: Hindi words match anywhere; others match as whole words (accents ignored).
+  function has(text, kw) {
+    if (isDeva(kw)) return text.normalize('NFC').includes(kw.normalize('NFC'));
+    const toks = words(fold(text));
+    const p = words(fold(kw));
+    for (let i = 0; i + p.length <= toks.length; i++) if (p.every((w, j) => toks[i + j] === w)) return true;
+    return false;
+  }
+  const hasAny = (text, list) => list.some((k) => has(text, k));
+  const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const isQuestion = (t) => /[?？]\s*$/.test(t) || /^[¿]/.test(t);
+
+  /** Which language a message is in, and why. prev: the language in use so far. */
+  function detectLanguage(text, prev = 'en', cfg = CFG) {
+    const L = cfg.languages;
+    const keep = (why) => ({ code: prev, name: L[prev], reason: `${why}; kept ${L[prev]} from earlier in the chat` });
+    const counts = SCRIPTS.map(([name, re]) => [name, [...text].filter((ch) => re.test(ch)).length]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    if (!counts.length) return keep('No letters to go by');
+    const script = counts[0][0];
+    if (script === 'Devanagari') return { code: 'hi', name: L.hi, reason: 'Devanagari script' };
+    if (script !== 'Latin') return { code: 'other', name: script, reason: `${SCRIPT_REASON[script] || script + ' script'}: not English, Spanish or Hindi` };
+    const toks = words(fold(text));
+    const score = {};
+    const hits = {};
+    for (const [lang, list] of Object.entries(COMMON)) {
+      hits[lang] = [...new Set(toks.filter((t) => list.includes(t)))];
+      score[lang] = hits[lang].length;
+    }
+    if (/[ñ¿¡]/i.test(text)) score.es += 2;
+    const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
+    const [top, best] = ranked[0];
+    if (!best || ranked[1][1] === best) return keep('No clear language signal');
+    // Show the words as the patient wrote them.
+    const orig = words(text.toLowerCase());
+    const shown = orig.filter((w) => hits[top].includes(fold(w))).filter((w, i, a) => a.indexOf(w) === i).slice(0, 4);
+    const why = `common ${L[top] || top} words: ${shown.join(', ') || hits[top].join(', ')}${hits[top].length ? '' : ' (and ¿ ¡ ñ)'}`;
+    if (top === 'en' || top === 'es') return { code: top, name: L[top], reason: why };
+    return { code: 'other', name: top, reason: `${why}: not English, Spanish or Hindi` };
+  }
+
+  // Times are wall-clock strings 'YYYY-MM-DDTHH:MM' in the clinic's time zone; maths on them is done as UTC.
+  const ms = (w) => Date.parse(w.slice(0, 16) + ':00Z');
+  const wall = (t) => new Date(t).toISOString().slice(0, 16);
+  const addDays = (date, n) => wall(ms(date + 'T00:00') + n * DAY_MS).slice(0, 10);
+  const dowOf = (date) => new Date(ms(date + 'T00:00')).getUTCDay();
+  const toMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+  const hhmm = (min) => String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+
+  function fmtDay(date, lang) {
+    const d = new Date(ms(date + 'T00:00'));
+    const N = NAMES[lang] || NAMES.en;
+    const day = N.days[d.getUTCDay()], n = d.getUTCDate(), mon = N.months[d.getUTCMonth()];
+    return lang === 'es' ? `${day} ${n} de ${mon}` : `${day} ${n} ${mon}`;
+  }
+  function fmtTime(t, lang) {
+    const [h, m] = t.split(':').map(Number);
+    if (lang === 'es') return t;
+    const h12 = h % 12 || 12;
+    if (lang === 'hi') return `${h < 12 ? 'सुबह' : h < 16 ? 'दोपहर' : 'शाम'} ${h12}${m ? ':' + String(m).padStart(2, '0') : ''} बजे`;
+    return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  }
+  const fmtSlot = (w, lang) => `${fmtDay(w.slice(0, 10), lang)}, ${fmtTime(w.slice(11, 16), lang)}`;
+  function fmtWhen(w, lang) {
+    const day = fmtDay(w.slice(0, 10), lang), time = fmtTime(w.slice(11, 16), lang);
+    if (lang === 'es') return `${day} a las ${time}`;
+    if (lang === 'hi') return `${day} को ${time}`;
+    return `${day} at ${time}`;
+  }
+
+  /** Open appointment times on one date, at least the notice period after now. */
+  function openSlots(date, now, cfg = CFG) {
+    const dow = DAYS[dowOf(date)];
+    const open = cfg.sampleData.hours[dow];
+    if (!open) return [];
+    const taken = cfg.sampleData.booked[dow] || [];
+    const from = ms(now) + cfg.booking.minNoticeHours * HOUR_MS;
+    const out = [];
+    for (let t = toMin(open[0]); t + cfg.booking.slotMinutes <= toMin(open[1]); t += cfg.booking.slotMinutes) {
+      const start = date + 'T' + hhmm(t);
+      if (!taken.includes(hhmm(t)) && ms(start) >= from) out.push(start);
+    }
+    return out;
+  }
+
+  /** The day a message names: today, tomorrow, the day after, or the next weekday by name. */
+  function parseDay(text, now) {
+    const f = ' ' + words(fold(text)).join(' ') + ' ';
+    const deva = words(text);
+    const today = now.slice(0, 10);
+    if (/ pasado manana /.test(f) || deva.includes('परसों')) return addDays(today, 2);
+    if (/ (today|hoy) /.test(f) || deva.includes('आज')) return today;
+    const tomorrowEs = / manana /.test(f.replace(/ (por|en|de) la manana /g, ' '));
+    if (/ tomorrow /.test(f) || tomorrowEs || deva.includes('कल')) return addDays(today, 1);
+    for (let d = 0; d < 7; d++) {
+      if (DAY_WORDS[d].some((w) => (isDeva(w) ? deva.includes(w) : f.includes(' ' + w + ' ')))) {
+        return addDays(today, (d - dowOf(today) + 7) % 7);
+      }
+    }
+    return null;
+  }
+
+  /** Morning or afternoon, and an hour if one is given. */
+  function parsePart(text, step) {
+    const f = ' ' + words(fold(text)).join(' ') + ' ';
+    const t = text.toLowerCase();
+    let m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/) || t.match(/a las (\d{1,2})(?::(\d{2}))?/) || t.match(/(\d{1,2})(?::(\d{2}))?\s*बजे/) || t.match(/\b(\d{1,2}):(\d{2})\b/);
+    if (m) {
+      let h = Number(m[1]);
+      const pm = m[3] && /^p/.test(m[3]);
+      if (pm && h < 12) h += 12;
+      else if (!m[3] && (h < 8 || /शाम|दोपहर/.test(t))) h += h < 12 ? 12 : 0;
+      if (h <= 23) return { part: h < 12 ? 'morning' : 'afternoon', minutes: h * 60 + Number(m[2] || 0) };
+    }
+    if (/ (morning|am) /.test(f) || / (por|en|de) la manana /.test(f) || / temprano /.test(f) || text.includes('सुबह') || (step === 'ask_part' && / manana /.test(f))) return { part: 'morning' };
+    if (/ (afternoon|evening|pm) /.test(f) || / (por|en|de) la tarde /.test(f) || / tarde /.test(f) || /दोपहर|शाम/.test(text)) return { part: 'afternoon' };
+    return null;
+  }
+
+  function validName(text) {
+    const t = text.trim();
+    const letters = (t.match(/\p{L}/gu) || []).length;
+    return t.length <= 60 && letters >= 2 && /^[\p{L}\p{M}][\p{L}\p{M}' .-]*$/u.test(t) && t.split(/\s+/).length <= 5;
+  }
+
+  function initialState(cfg = CFG) {
+    return { lang: 'en', step: 'idle', day: null, part: null, minutes: null, slot: null, misses: 0, choices: [], phone: cfg.sampleData.patient.phone };
+  }
+
+  /**
+   * One chat turn. state: what the chat knows so far (null to start). now: 'YYYY-MM-DDTHH:MM'.
+   * Returns { ok, state, lang (detected, with reason), replyLang, replies, choices, outbox, needsModel, action, reason }
+   * or { ok: false, error } (in the chat's language) for an empty or too-long message.
+   */
+  function reply(prevState, message, now, cfg = CFG) {
+    const st = { ...initialState(cfg), ...(prevState || {}) };
+    const T = cfg.text;
+    const text = clean(message);
+    if (!text) return { ok: false, error: T.errorEmpty[st.lang] };
+    if (text.length > cfg.chat.maxChars) return { ok: false, error: fill(T.errorLong[st.lang], { n: text.length.toLocaleString('en-US'), max: cfg.chat.maxChars }) };
+
+    const out = { ok: true, state: st, lang: null, replyLang: st.lang, replies: [], choices: [], outbox: [], needsModel: false, action: 'reply', reason: '' };
+    const L = () => out.replyLang;
+    const say = (t, from = 'rule') => out.replies.push({ text: t, lang: L(), from });
+    const finish = () => { st.choices = out.choices; st.lang = out.replyLang; return out; };
+    const prevChoices = st.choices || [];
+
+    function handoff(kind, why) {
+      out.action = 'handoff';
+      out.reason = kind;
+      out.needsModel = false;
+      out.replies = [];
+      out.choices = [];
+      say(kind === 'unsupported' ? cfg.unsupportedReply : T[kind][L()], 'handoff');
+      out.outbox.push({
+        kind: 'note', label: `Note that would be sent to ${cfg.chat.team}`,
+        fields: [['Reason', why], ['Patient wrote', text], ['Language', `${out.lang.name} (${out.lang.reason})`], [cfg.chat.channel, st.phone]],
+      });
+      Object.assign(st, { step: 'idle', day: null, part: null, minutes: null, slot: null, misses: 0 });
+      return finish();
+    }
+
+    function book(name) {
+      const end = wall(ms(st.slot) + cfg.booking.slotMinutes * 60000);
+      say(fill(T.booked[L()], { when: fmtWhen(st.slot, L()), name }));
+      out.outbox.push({
+        kind: 'appointment', label: 'Appointment that would be created in Google Calendar',
+        start: st.slot, end, name, phone: st.phone, language: cfg.languages[L()],
+        fields: [['Patient', name], [cfg.chat.channel, st.phone], ['When', fmtWhen(st.slot, 'en')], ['Visit', cfg.booking.visitType], ['Language', cfg.languages[L()]]],
+      });
+      out.action = 'booking';
+      Object.assign(st, { step: 'done', day: null, part: null, minutes: null, slot: null, misses: 0 });
+      return finish();
+    }
+
+    const dayChoices = () => {
+      const list = [];
+      for (let d = 0; d < 21 && list.length < 5; d++) {
+        const date = addDays(now.slice(0, 10), d);
+        if (openSlots(date, now, cfg).length) list.push({ id: 'day:' + date, label: fmtDay(date, L()) });
+      }
+      return list;
+    };
+
+    // Ask for the day, then morning or afternoon, then offer open times.
+    function advance() {
+      if (!st.day) {
+        st.step = 'ask_day';
+        say(T.askDay[L()]);
+        out.choices = dayChoices();
+        return finish();
+      }
+      if (!cfg.sampleData.hours[DAYS[dowOf(st.day)]]) {
+        st.day = null;
+        st.step = 'ask_day';
+        say(T.closed[L()]);
+        out.choices = dayChoices();
+        return finish();
+      }
+      if (!st.part) {
+        st.step = 'ask_part';
+        say(T.askPart[L()]);
+        out.choices = [{ id: 'part:morning', label: T.morning[L()] }, { id: 'part:afternoon', label: T.afternoon[L()] }];
+        return finish();
+      }
+      const inPart = (w) => (st.part === 'morning' ? w.slice(11) < '12:00' : w.slice(11) >= '12:00');
+      const near = (a, b) => (st.minutes == null ? 0 : Math.abs(toMin(a.slice(11)) - st.minutes) - Math.abs(toMin(b.slice(11)) - st.minutes));
+      let slots = openSlots(st.day, now, cfg).filter(inPart).sort(near);
+      if (slots.length) {
+        say(fill(T.slotsOn[L()], { day: fmtDay(st.day, L()) }));
+      } else {
+        const later = [];
+        for (let d = 1; d <= 14; d++) later.push(...openSlots(addDays(st.day, d), now, cfg));
+        slots = later.filter(inPart).length ? later.filter(inPart) : later;
+        say(fill(T.noneOn[L()], { day: fmtDay(st.day, L()), part: st.part === 'morning' ? T.inMorning[L()] : T.inAfternoon[L()] }));
+      }
+      st.step = 'offer';
+      out.choices = slots.slice(0, cfg.booking.maxOffered).map((w) => ({ id: 'slot:' + w, label: fmtSlot(w, L()) }));
+      // WhatsApp shows plain text, so the times are numbered in the reply too.
+      out.replies[out.replies.length - 1].text += '\n' + out.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n');
+      return finish();
+    }
+
+    // 1. Waiting for a name: a plain name books the appointment, in the chat's language.
+    if (st.step === 'ask_name' && validName(text) && !hasAny(text, [...cfg.keywords.medical, ...cfg.keywords.person])) {
+      out.lang = { code: st.lang, name: cfg.languages[st.lang], reason: `A name for the booking; kept ${cfg.languages[st.lang]} from earlier in the chat` };
+      return book(text);
+    }
+
+    // 2. Language: script first, then common words.
+    out.lang = detectLanguage(text, st.lang, cfg);
+    if (out.lang.code === 'other') {
+      out.replyLang = 'en';
+      return handoff('unsupported', `Language not supported (${out.lang.name})`);
+    }
+    out.replyLang = out.lang.code;
+
+    // 3. Medical words always go to the clinic team, never answered.
+    if (hasAny(text, cfg.keywords.medical)) return handoff('medical', 'Medical question: the clinic team answers these');
+    if (hasAny(text, cfg.keywords.person)) return handoff('person', 'Patient asked for a person');
+
+    // 4. A tap (or typed) answer to the choices just offered.
+    const n = /^\d{1,2}$/.test(text) ? Number(text) : 0;
+    const picked = prevChoices[n - 1] || prevChoices.find((c) => fold(c.label) === fold(text));
+    if (picked) {
+      const [kind, val] = [picked.id.split(':')[0], picked.id.slice(picked.id.indexOf(':') + 1)];
+      st.misses = 0;
+      if (kind === 'slot') { st.slot = val; st.step = 'ask_name'; say(T.askName[L()]); return finish(); }
+      if (kind === 'day') { st.day = val; return advance(); }
+      if (kind === 'part') { st.part = val; st.minutes = null; return advance(); }
+    }
+
+    // 5. Day and time in the message.
+    const before = JSON.stringify([st.day, st.part, st.minutes]);
+    const day = parseDay(text, now);
+    const part = parsePart(text, st.step);
+    if (day) st.day = day;
+    if (part) { st.part = part.part; st.minutes = part.minutes ?? null; }
+    const changed = JSON.stringify([st.day, st.part, st.minutes]) !== before;
+
+    // 6. FAQ answers, word for word, in the patient's language.
+    const faq = cfg.sampleData.faq.filter((e) => hasAny(text, e.keywords));
+    for (const e of faq) say(e.answer[L()], 'faq');
+    out.needsModel = faq.length > 0;
+
+    const booking = hasAny(text, cfg.keywords.booking);
+    const active = ['ask_day', 'ask_part', 'offer'].includes(st.step);
+    if (booking || (changed && (active || booking || st.step === 'ask_name')) || (changed && !faq.length)) { st.misses = 0; return advance(); }
+    if (faq.length) {
+      if (['ask_day', 'ask_part', 'ask_name'].includes(st.step)) say(st.step === 'ask_name' ? T.askName[L()] : st.step === 'ask_day' ? T.askDay[L()] : T.askPart[L()]);
+      out.choices = st.step === 'idle' || st.step === 'done' ? [] : prevChoices;
+      return finish();
+    }
+
+    // 7. Small talk.
+    const f = words(fold(text));
+    const GREET = ['hi', 'hello', 'hey', 'hola', 'buenos', 'buenas', 'dias', 'tardes', 'good', 'morning', 'नमस्ते', 'नमस्कार', 'हैलो', 'जी'];
+    if (f.length && f.length <= 3 && f.every((w) => GREET.includes(w))) { say(fill(T.greeting[L()], { business: cfg.business.name })); return finish(); }
+    if (hasAny(text, ['thanks', 'thank you', 'gracias', 'धन्यवाद', 'शुक्रिया'])) { say(T.thanks[L()]); return finish(); }
+
+    // 8. Nothing understood: ask again once while booking, otherwise a person takes it.
+    const prompt = { ask_day: T.askDay, ask_part: T.askPart, ask_name: T.badName, offer: T.askDay }[st.step];
+    if (prompt && !isQuestion(text)) {
+      st.misses += 1;
+      if (st.misses >= 2) return handoff('nomatch', "The assistant couldn't follow the booking");
+      say(st.step === 'ask_name' ? T.badName[L()] : T.reask[L()] + ' ' + prompt[L()]);
+      out.choices = prevChoices;
+      return finish();
+    }
+    return handoff('nomatch', "The FAQ doesn't answer this");
+  }
+
+  window.Sample = { reply, detectLanguage, openSlots, parseDay, parsePart, fmtSlot, fmtWhen, initialState };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const nowWall = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Multilingual chat · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  const model = CFG.tools.find((t) => /claude|gpt|gemini|model/i.test(t)) || 'an AI model';
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = model;
+
+  let state = null;
+  const chat = $('#chat');
+  const add = (cls, lang, ...kids) => {
+    const m = h('div', { className: 'msg ' + cls, lang }, ...kids);
+    chat.append(m);
+    while (chat.children.length > 40) chat.firstElementChild.remove();
+    return m;
+  };
+  const outboxEl = (o) => h('div', { className: 'outbox', lang: 'en' },
+    h('span', { className: 'tag', textContent: o.label }),
+    h('dl', {}, ...o.fields.flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { textContent: v })])));
+
+  function showError(msg) {
+    $('#error').textContent = msg || '';
+    $('#error').hidden = !msg;
+  }
+  function showChoices(list, lang) {
+    $('#choices').replaceChildren(...list.map((c) => h('button', { type: 'button', lang, textContent: c.label, onclick: () => send(c.label) })));
+  }
+
+  function greet() {
+    state = null;
+    chat.replaceChildren();
+    showError('');
+    add('bot', 'en', h('p', { textContent: CFG.text.greeting.en.replace('{business}', CFG.business.name) }));
+    showChoices([], 'en');
+  }
+
+  function send(text) {
+    const r = S.reply(state, text, nowWall());
+    if (!r.ok) return showError(r.error);
+    showError('');
+    state = r.state;
+    add('you', '', h('p', { textContent: String(text).trim() }),
+      h('span', { className: 'meta', lang: 'en' }, h('strong', { textContent: 'Language: ' + r.lang.name }), ` · ${r.lang.reason}`));
+    const name = CFG.languages[r.replyLang];
+    const boxes = r.outbox.map(outboxEl);
+    const msg = add('bot outbox', r.replyLang,
+      h('span', { className: 'tag', lang: 'en', textContent: `${CFG.chat.channel} reply that would be sent · ${name}` }),
+      ...r.replies.map((x) => h('p', { textContent: x.text })),
+      r.needsModel ? h('span', { className: 'meta', lang: 'en', textContent: 'Answer from the FAQ, word for word. In the live build the AI model words it from the same FAQ.' }) : null,
+      ...boxes);
+    if (boxes.length) {
+      for (const e of document.querySelectorAll('[data-result]')) e.removeAttribute('data-result');
+      boxes[boxes.length - 1].setAttribute('data-result', '');
+    }
+    showChoices(r.choices, r.replyLang);
+    $('#message').value = '';
+    msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return r;
+  }
+
+  $('#send').addEventListener('click', () => send($('#message').value));
+  $('#message').addEventListener('keydown', (e) => { if (e.key === 'Enter') send($('#message').value); });
+  $('#restart').addEventListener('click', greet);
+  $('[data-demo]').addEventListener('click', () => {
+    greet();
+    for (const m of ['Hola, ¿cuál es su horario?', 'Quiero una cita el lunes', 'Por la mañana', '1', 'Ana López']) send(m);
+    const res = document.querySelector('[data-result]');
+    if (res) res.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('#suggest').append(...['क्लिनिक कब खुलता है?', 'मुझे साथ में क्या लाना है?', '¿Cuánto cuesta un examen de la vista?', 'What do I need to bring?', 'My eye is red and it hurts', 'Bonjour, je voudrais un rendez-vous']
+    .map((q) => h('button', { type: 'button', lang: /[\u0900-\u097F]/.test(q) ? 'hi' : '', textContent: q, onclick: () => send(q) })));
+  greet();
+})();
+</script>
+</body>
+</html>

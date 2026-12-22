@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Hillcrest Firewood & Mulch", yard: "310 Mill Creek Rd" },
+  colors: { accent: "#92400e" },
+  tools: ["n8n", "Twilio", "Google Sheets"],
+  chat: { maxChars: 500, channel: "WhatsApp" },
+  delivery: { fee: 45, days: ["Tue", "Thu", "Fri", "Sat"], minNoticeDays: 1 },
+  pickup: { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] },
+  payment: "on delivery or at pickup, by card or cash",
+  orderPrefix: "HF-",
+  // Unit words a customer might type, and the unit they mean.
+  units: {
+    cord: { one: "cord", many: "cords", words: ["cord", "cords"] },
+    yard: { one: "cubic yard", many: "cubic yards", words: ["yard", "yards", "yd", "yds", "cubic yard", "cubic yards"] },
+    bundle: { one: "bundle", many: "bundles", words: ["bundle", "bundles"] }
+  },
+  sampleData: {
+    customer: { phone: "+1 406 555 0142" },
+    products: [
+      { id: "oak", name: "Seasoned oak firewood", unit: "cord", price: 340, min: 0.5, max: 4, keywords: ["seasoned oak", "oak"] },
+      { id: "mixed", name: "Mixed hardwood firewood", unit: "cord", price: 295, min: 0.5, max: 4, keywords: ["mixed hardwood", "mixed"] },
+      { id: "kindling", name: "Kindling", unit: "bundle", price: 8, min: 1, max: 50, keywords: ["kindling"] },
+      { id: "mulch", name: "Hardwood mulch", unit: "yard", price: 38, min: 2, max: 20, keywords: ["hardwood mulch", "brown mulch", "mulch"] },
+      { id: "black", name: "Black mulch", unit: "yard", price: 42, min: 2, max: 20, keywords: ["black mulch", "dyed mulch", "black"] }
+    ]
+  }
+};
+</script>
+<title>Orders taken in chat · Working sample</title>
+<style>
+:root { --accent: #92400e; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0; font-size: 16px; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 20px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; flex: 0 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.chips .label { font-size: 14px; color: var(--muted); align-self: center; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 8px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; background: #fff; white-space: normal; }
+.outbox .tag, .msg .tag { display: block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox p { margin: 0; white-space: pre-wrap; font-size: 14px; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 4px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 36%; font-weight: 600; color: var(--muted); padding-right: 8px; }
+table.kv td.missing { color: var(--muted); font-style: italic; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.phone { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #efeae2; }
+.phone .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--accent); color: #fff; }
+.phone .bar .dot { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .25); flex: 0 0 auto; }
+.phone .bar small { display: block; font-size: 12px; opacity: .85; font-weight: 400; }
+.chat { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 160px; }
+.msg { max-width: 88%; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; box-shadow: 0 1px 0 rgba(0, 0, 0, .06); }
+.msg p { margin: 0; }
+.msg.you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 12%, #fff); border-top-right-radius: 2px; }
+.msg.bot { align-self: flex-start; background: #fff; border-top-left-radius: 2px; }
+.msg.bot.outbox { border: 0; margin-top: 0; padding: 8px 10px; }
+#choices { margin: 0; padding: 0 12px 12px; }
+#choices:empty { display: none; }
+#choices button { border-color: var(--accent); color: var(--accent); background: #fff; border-radius: 18px; }
+.ask { display: flex; gap: 8px; padding: 10px 12px; background: #f0f2f5; }
+.ask .primary { border-radius: 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions .primary { flex: 1 1 auto; }
+.sofar { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fafbfc; }
+.how { margin: 16px 0 0; padding: 12px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.how strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Orders taken in chat</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A customer types an order the way they'd say it. The assistant picks out the product, amount, delivery or pickup, address and day, asks for anything missing one question at a time, takes corrections, and confirms the total before the order is placed.</p>
+
+  <section class="card" aria-labelledby="chat-h">
+    <div class="phone">
+      <div class="bar"><span class="dot" aria-hidden="true"></span><h2 id="chat-h"><span data-bind="business"></span><small>Orders by chat</small></h2></div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="chips" id="choices" aria-label="Quick replies"></div>
+      <div class="ask">
+        <input id="message" placeholder="Type a message" aria-label="Your message" autocomplete="off">
+        <button type="button" id="send" class="primary">Send</button>
+      </div>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="primary" data-demo>Run the example</button>
+      <button type="button" id="restart">Start over</button>
+    </div>
+    <div class="chips" id="suggest" aria-label="Example messages"><span class="label">Try:</span></div>
+    <div class="sofar" id="sofar">
+      <h3>What the assistant has so far</h3>
+      <table class="kv"><tbody id="sofar-body"></tbody></table>
+    </div>
+    <p class="how"><strong>How this sample reads orders:</strong> plain rules match the words against the product list, units, days and street names. No AI model is used; anything it can't read, it asks about.</p>
+  </section>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own number, product list and order sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAY_MS = 86400000;
+  const WORD_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, half: 0.5 };
+  const NUM = '(\\d+(?:\\.\\d+)?|' + Object.keys(WORD_NUM).join('|') + ')';
+  const STREET = /\b(\d{1,5}\s+(?:[A-Za-z][A-Za-z.'-]*\s+){1,4}?(?:Rd|Road|St|Street|Ave|Avenue|Ln|Lane|Dr|Drive|Ct|Court|Way|Blvd|Boulevard|Pl|Place|Hwy|Highway|Pike|Trail|Trl|Cir|Circle|Ter|Terrace|Pkwy|Parkway|Loop|Row))\b\.?/i;
+  const ORDER_KEYS = ['product', 'qty', 'method', 'address', 'date'];
+
+  // Drop control and text-direction characters so pasted text can't garble anything.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  const tokens = (s) => s.toLowerCase().match(/[a-z0-9']+/g) || [];
+  const hasPhrase = (toks, phrase) => {
+    const p = tokens(phrase);
+    for (let i = 0; i + p.length <= toks.length; i++) if (p.every((w, j) => toks[i + j] === w)) return true;
+    return false;
+  };
+  const money = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const num = (w) => (w in WORD_NUM ? WORD_NUM[w] : Number(w));
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  const ms = (date) => Date.parse(date + 'T00:00:00Z');
+  const ymd = (t) => new Date(t).toISOString().slice(0, 10);
+  const addDays = (date, n) => ymd(ms(date) + n * DAY_MS);
+  const dow = (date) => new Date(ms(date)).getUTCDay();
+  const fmtDay = (date) => { const d = new Date(ms(date)); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+
+  const productById = (id, cfg = CFG) => cfg.sampleData.products.find((p) => p.id === id) || null;
+  const qtyText = (p, q, cfg = CFG) => `${q} ${q === 1 || q === 0.5 ? cfg.units[p.unit].one : cfg.units[p.unit].many}`;
+
+  /** The product a message names (longer phrases win), or null. */
+  function findProduct(text, cfg = CFG) {
+    const toks = tokens(text);
+    let best = null, score = 0;
+    for (const p of cfg.sampleData.products) {
+      const sc = Math.max(0, ...p.keywords.filter((k) => hasPhrase(toks, k)).map((k) => tokens(k).length));
+      if (sc > score) { best = p.id; score = sc; }
+    }
+    return best;
+  }
+
+  /** Quantity and unit: "2 cords", "half cord", "make it 3", or a bare number when we just asked. */
+  function findQty(text, loose, cfg = CFG) {
+    const t = ' ' + text.toLowerCase().replace(/[^a-z0-9.']+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    for (const [unit, u] of Object.entries(cfg.units)) {
+      const words = u.words.slice().sort((a, b) => b.length - a.length).join('|');
+      const m = t.match(new RegExp(' ' + NUM + ' (?:of )?(?:a )?(' + words + ') '));
+      if (m) return { qty: num(m[1]), unit };
+    }
+    const m = t.match(new RegExp(' (?:make it|change it to|actually|instead|now) ' + NUM + ' '));
+    if (m) return { qty: num(m[1]), unit: null };
+    if (loose) {
+      const all = t.match(/ \d+(?:\.\d+)?(?= )/g) || [];
+      if (all.length === 1) return { qty: Number(all[0].trim()), unit: null };
+    }
+    return null;
+  }
+
+  function findMethod(text) {
+    const toks = tokens(text);
+    if (['pick up', 'pickup', 'pick it up', 'picking up', 'collect', 'come get', 'grab it'].some((p) => hasPhrase(toks, p))) return 'pickup';
+    if (['deliver', 'delivered', 'delivery', 'drop off', 'drop it off', 'bring it'].some((p) => hasPhrase(toks, p)) || STREET.test(text)) return 'delivery';
+    return null;
+  }
+
+  function findAddress(text, loose) {
+    const m = text.match(STREET);
+    if (m) return m[1].replace(/\s+/g, ' ').trim();
+    if (loose) {
+      const t = text.replace(/^(it's|its|it is|to|address is|the address is)\s+/i, '').replace(/[.!]+$/, '').trim();
+      if (/^\d{1,5}\s+[A-Za-z]/.test(t) && t.length >= 6 && t.length <= 100) return t;
+    }
+    return null;
+  }
+
+  /** A date: today, tomorrow, a weekday ("next Friday"), "12/20" or "Jan 12". Returns 'YYYY-MM-DD' or null. */
+  function findDate(text, now) {
+    const today = now.slice(0, 10);
+    const t = ' ' + tokens(text).join(' ') + ' ';
+    if (/ today /.test(t)) return today;
+    if (/ tomorrow /.test(t)) return addDays(today, 1);
+    for (let d = 0; d < 7; d++) {
+      const names = [DAY_FULL[d].toLowerCase(), DAYS[d].toLowerCase()];
+      const m = names.map((n) => t.match(new RegExp(' (next |this )?' + n + ' '))).find(Boolean);
+      if (m) {
+        let ahead = (d - dow(today) + 7) % 7;
+        if (m[1] === 'next ' && ahead === 0) ahead = 7;
+        return addDays(today, ahead);
+      }
+    }
+    let mo = null, da = null;
+    let m = text.match(/\b(\d{1,2})\/(\d{1,2})\b/);
+    if (m) { mo = Number(m[1]); da = Number(m[2]); }
+    m = m || text.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i);
+    if (m && mo == null) { mo = MONTHS.findIndex((x) => x.toLowerCase() === m[1].toLowerCase().slice(0, 3)) + 1; da = Number(m[2]); }
+    if (!m) { m = text.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i); if (m) { da = Number(m[1]); mo = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase().slice(0, 3)) + 1; } }
+    if (!mo || mo > 12 || !da || da > 31) return null;
+    // The year that puts the date closest to today.
+    const y = Number(today.slice(0, 4));
+    const pick = [y - 1, y, y + 1].map((yy) => `${yy}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`)
+      .filter((d) => ymd(ms(d)) === d)
+      .sort((a, b) => Math.abs(ms(a) - ms(today)) - Math.abs(ms(b) - ms(today)))[0];
+    return pick || null;
+  }
+
+  /** Is a date OK for this method? Returns '' if so, or the reason. */
+  function dateProblem(date, method, now, cfg = CFG) {
+    const today = now.slice(0, 10);
+    if (date < today) return `${fmtDay(date)} has passed.`;
+    if (method === 'delivery') {
+      if (date < addDays(today, cfg.delivery.minNoticeDays)) return "Delivery needs a day's notice.";
+      if (!cfg.delivery.days.includes(DAYS[dow(date)])) return `We don't deliver on ${DAY_FULL[dow(date)]}s.`;
+    } else if (!cfg.pickup.days.includes(DAYS[dow(date)])) return `The yard is closed on ${DAY_FULL[dow(date)]}s.`;
+    return '';
+  }
+
+  /** The next n days that work for this method, on or after a date. */
+  function nextDays(method, from, now, n = 3, cfg = CFG) {
+    const out = [];
+    let d = from < now.slice(0, 10) ? now.slice(0, 10) : from;
+    for (let i = 0; i < 60 && out.length < n; i++, d = addDays(d, 1)) if (!dateProblem(d, method, now, cfg)) out.push(d);
+    return out;
+  }
+
+  function totals(o, cfg = CFG) {
+    const p = productById(o.product, cfg);
+    const subtotal = Math.round(p.price * o.qty * 100) / 100;
+    const fee = o.method === 'delivery' ? cfg.delivery.fee : 0;
+    return { subtotal, fee, total: subtotal + fee, lines: [`${o.qty} × ${money(p.price)} = ${money(subtotal)}`, ...(fee ? [`Delivery: ${money(fee)}`] : []), `Total: ${money(subtotal + fee)}`] };
+  }
+
+  function orderCode(s, cfg = CFG) {
+    let h = 2166136261;
+    for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    return cfg.orderPrefix + (h.toString(36).toUpperCase() + 'X7Q2').slice(0, 4);
+  }
+
+  function initialState(cfg = CFG) {
+    return { step: 'idle', order: Object.fromEntries(ORDER_KEYS.map((k) => [k, null])), unitSaid: null, misses: 0, choices: [], phone: cfg.sampleData.customer.phone };
+  }
+
+  /**
+   * One chat turn. state: the order so far (null to start). now: 'YYYY-MM-DDTHH:MM'.
+   * Returns { ok, state, replies: [{text}], choices, outbox, placed } or { ok: false, error }.
+   */
+  function reply(prevState, message, now, cfg = CFG) {
+    const text = clean(message);
+    if (!text) return { ok: false, error: 'Type a message first, or tap one of the examples.' };
+    if (text.length > cfg.chat.maxChars) return { ok: false, error: `That message is too long (${text.length.toLocaleString('en-US')} characters). Keep it under ${cfg.chat.maxChars}.` };
+    let st = { ...initialState(cfg), ...(prevState || {}) };
+    st.order = { ...st.order };
+    if (st.step === 'done') st = { ...initialState(cfg), phone: st.phone };
+    const o = st.order;
+    const out = { ok: true, state: st, replies: [], choices: [], outbox: [], placed: false };
+    const notes = [];
+    const say = (t) => out.replies.push({ text: t });
+    const finish = () => { st.choices = out.choices; out.state = st; return out; };
+    const lower = text.toLowerCase();
+    const productList = () => cfg.sampleData.products.map((p) => `• ${p.name}: ${money(p.price)} a ${cfg.units[p.unit].one}`).join('\n');
+
+    // Ask for the next missing field, or confirm.
+    function advance() {
+      if (notes.length) say(notes.join('\n'));
+      const p = productById(o.product, cfg);
+      if (!p) { st.step = 'ask_product'; say('What would you like to order? We sell:\n' + productList()); out.choices = cfg.sampleData.products.map((x) => ({ id: 'product:' + x.id, label: x.name })); return finish(); }
+      if (o.qty == null) { st.step = 'ask_qty'; say(`How many ${cfg.units[p.unit].many} of ${p.name}? We take orders of ${p.min} to ${p.max}.`); return finish(); }
+      if (!o.method) { st.step = 'ask_method'; say(`Delivery or pickup? Delivery is ${money(cfg.delivery.fee)}. Pickup is from our yard at ${cfg.business.yard}.`); out.choices = [{ id: 'method:delivery', label: 'Delivery' }, { id: 'method:pickup', label: 'Pickup' }]; return finish(); }
+      if (o.method === 'delivery' && !o.address) { st.step = 'ask_address'; say("What's the delivery address? For example: 14 Birch Rd."); return finish(); }
+      if (!o.date) {
+        st.step = 'ask_date';
+        say(o.method === 'delivery'
+          ? `Which day? We deliver on ${listWords(cfg.delivery.days.map((d) => DAY_FULL[DAYS.indexOf(d)] + 's'))}.`
+          : `Which day will you pick it up? The yard is open ${DAY_FULL[DAYS.indexOf(cfg.pickup.days[0])]} to ${DAY_FULL[DAYS.indexOf(cfg.pickup.days.at(-1))]}.`);
+        out.choices = nextDays(o.method, addDays(now.slice(0, 10), 0), now, 3, cfg).map((d) => ({ id: 'date:' + d, label: fmtDay(d) }));
+        return finish();
+      }
+      st.step = 'confirm';
+      const tt = totals(o, cfg);
+      say([`Here's your order:`, `${qtyText(p, o.qty, cfg)} of ${p.name}`, ...tt.lines,
+        o.method === 'delivery' ? `Delivery to ${o.address} on ${fmtDay(o.date)}.` : `Pickup from ${cfg.business.yard} on ${fmtDay(o.date)}.`,
+        `You pay ${cfg.payment}.`, 'Reply YES to place it, or tell me what to change.'].join('\n'));
+      out.choices = [{ id: 'yes', label: 'YES' }, { id: 'no', label: 'Cancel' }];
+      return finish();
+    }
+
+    // 1. At the confirmation: yes places it, no cancels it.
+    if (st.step === 'confirm') {
+      if (/^(yes|y|yep|yeah|yes please|confirm|ok|okay|sounds good|place it|go ahead)\b/.test(lower)) {
+        const p = productById(o.product, cfg);
+        const tt = totals(o, cfg);
+        const code = orderCode([st.phone, now, ...ORDER_KEYS.map((k) => o[k])].join('|'), cfg);
+        const row = { Order: code, Placed: now.slice(0, 10), Phone: st.phone, Product: p.name, Quantity: qtyText(p, o.qty, cfg), 'Unit price': p.price,
+          Method: o.method === 'delivery' ? 'Delivery' : 'Pickup', Address: o.address || '', Date: o.date, Total: tt.total, Status: 'New' };
+        const dispatch = o.method === 'delivery'
+          ? `New delivery ${code}: ${row.Quantity} of ${p.name} to ${o.address}, ${fmtDay(o.date)}. Customer ${st.phone}. Collect ${money(tt.total)}.`
+          : `New pickup ${code}: ${row.Quantity} of ${p.name}, ${fmtDay(o.date)}. Customer ${st.phone}. Collect ${money(tt.total)}.`;
+        say(`Done! Order ${code} is placed. ${o.method === 'delivery' ? `We'll deliver to ${o.address} on ${fmtDay(o.date)}` : `It will be ready to pick up on ${fmtDay(o.date)}`}. Total ${money(tt.total)}, paid ${cfg.payment}.`);
+        out.outbox.push({ kind: 'order', label: 'Order row that would be added to Google Sheets', row });
+        out.outbox.push({ kind: 'dispatch', label: 'Dispatch note that would be sent (text to the yard)', text: dispatch });
+        out.placed = true;
+        st.step = 'done';
+        return finish();
+      }
+      if (/^(no|nope|cancel|stop|never mind|nevermind)\b/.test(lower)) {
+        say('Order cancelled. Nothing was placed. Message any time to start a new one.');
+        st = { ...initialState(cfg), phone: st.phone };
+        return finish();
+      }
+    }
+
+    // 2. A tap (or typed) answer to the choices just offered.
+    const picked = (st.choices || []).find((c) => c.label.toLowerCase() === lower);
+    if (picked) {
+      const [kind, val] = [picked.id.split(':')[0], picked.id.slice(picked.id.indexOf(':') + 1)];
+      if (kind === 'product') o.product = val;
+      if (kind === 'method') { o.method = val; if (val === 'pickup') o.address = null; }
+      if (kind === 'date') o.date = val;
+    }
+
+    // 3. Everything the message says about the order. Later messages correct earlier ones.
+    let found = Boolean(picked);
+    if (!picked) {
+      const prod = findProduct(text, cfg);
+      const q = findQty(text, st.step === 'ask_qty', cfg);
+      const method = findMethod(text);
+      const addr = findAddress(text, st.step === 'ask_address');
+      const date = findDate(text, now);
+      if (prod) { if (prod !== o.product && o.qty != null && productById(o.product, cfg)?.unit !== productById(prod, cfg).unit) o.qty = null; o.product = prod; found = true; }
+      if (q) { o.qty = q.qty; st.unitSaid = q.unit || st.unitSaid; found = true; }
+      if (method) { o.method = method; if (method === 'pickup') o.address = null; found = true; }
+      if (addr) { o.address = addr; if (!o.method) o.method = 'delivery'; found = true; }
+      if (date) { o.date = date; found = true; }
+      if (!prod && !o.product && (q || method || addr || date || st.step === 'ask_product' || st.step === 'idle')) {
+        const greet = /^(hi|hello|hey|good (morning|afternoon|evening))\b[\s!.]*$/.test(lower);
+        if (!greet) notes.push("I couldn't find that in our product list.");
+        found = true;
+      }
+      if (st.step === 'ask_address' && !addr && !found) { say("Send the street address, like 14 Birch Rd."); return finish(); }
+    }
+
+    // 4. Check what we have: unit, limits, and the day.
+    const p = productById(o.product, cfg);
+    if (p && o.qty != null) {
+      if (st.unitSaid && st.unitSaid !== p.unit) {
+        notes.push(`${p.name} is sold by the ${cfg.units[p.unit].one}, not the ${cfg.units[st.unitSaid].one}.`);
+        o.qty = null;
+      } else if (o.qty < p.min || o.qty > p.max || (p.unit === 'bundle' && o.qty % 1)) {
+        notes.push(`${p.name} comes in ${p.min} to ${p.max} ${cfg.units[p.unit].many} per order${p.unit === 'bundle' ? ', in whole bundles' : ''}.`);
+        o.qty = null;
+      }
+    }
+    st.unitSaid = null;
+    if (o.date && o.method) {
+      const why = dateProblem(o.date, o.method, now, cfg);
+      if (why) {
+        const from = o.date < now.slice(0, 10) ? now.slice(0, 10) : o.date;
+        const next = nextDays(o.method, from, now, 3, cfg);
+        o.date = null;
+        if (o.product && o.qty != null && (o.method === 'pickup' || o.address)) {
+          st.step = 'ask_date';
+          say(`${why} The next ${o.method === 'delivery' ? 'delivery' : 'pickup'} day is ${fmtDay(next[0])}. Does that work, or which day would you like?`);
+          out.choices = next.map((d) => ({ id: 'date:' + d, label: fmtDay(d) }));
+          return finish();
+        }
+        notes.push(`${why} The next ${o.method === 'delivery' ? 'delivery' : 'pickup'} day is ${fmtDay(next[0])}.`);
+      }
+    }
+
+    // 5. Nothing usable in the message.
+    if (!found && !notes.length) {
+      st.misses += 1;
+      if (/^(thanks|thank you|cheers)\b/.test(lower)) { say("You're welcome!"); return finish(); }
+      if (st.misses >= 3) { say(`Sorry, I'm not following. Here's what I need next.`); st.misses = 0; }
+      else say("Sorry, I didn't catch that.");
+    } else st.misses = 0;
+    return advance();
+  }
+
+  window.Sample = { reply, initialState, findProduct, findQty, findMethod, findAddress, findDate, dateProblem, nextDays, totals };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const nowWall = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Orders in chat · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  let state = null;
+  const chat = $('#chat');
+  const add = (cls, ...kids) => {
+    const m = h('div', { className: 'msg ' + cls }, ...kids);
+    chat.append(m);
+    while (chat.children.length > 40) chat.firstElementChild.remove();
+    return m;
+  };
+  const kv = (obj) => h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(obj).map(([k, v]) =>
+    h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) })))));
+
+  function showError(msg) {
+    $('#error').textContent = msg || '';
+    $('#error').hidden = !msg;
+  }
+  function showChoices(list) {
+    $('#choices').replaceChildren(...list.map((c) => h('button', { type: 'button', textContent: c.label, onclick: () => send(c.label) })));
+  }
+  function showSoFar() {
+    const o = (state || S.initialState()).order;
+    const p = CFG.sampleData.products.find((x) => x.id === o.product);
+    const rows = [
+      ['Product', p ? p.name : ''],
+      ['Amount', p && o.qty != null ? `${o.qty} ${o.qty === 1 || o.qty === 0.5 ? CFG.units[p.unit].one : CFG.units[p.unit].many}` : ''],
+      ['Delivery or pickup', o.method ? (o.method === 'delivery' ? 'Delivery' : 'Pickup') : ''],
+      ['Address', o.method === 'pickup' ? `Pickup at ${CFG.business.yard}` : o.address || ''],
+      ['Day', o.date || ''],
+    ];
+    $('#sofar-body').replaceChildren(...rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { className: v ? '' : 'missing', textContent: v || 'not yet' }))));
+  }
+
+  function greet() {
+    state = null;
+    chat.replaceChildren();
+    showError('');
+    add('bot', h('p', { textContent: `Hi! This is ${CFG.business.name}. Tell me what you'd like, for example: 2 cords seasoned oak to 14 Birch Rd Friday.` }));
+    showChoices([]);
+    showSoFar();
+  }
+
+  function send(text) {
+    const r = S.reply(state, text, nowWall());
+    if (!r.ok) return showError(r.error);
+    showError('');
+    state = r.state;
+    add('you', h('p', { textContent: String(text).trim() }));
+    const boxes = r.outbox.map((o) => h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: o.label }), o.row ? kv(o.row) : h('p', { textContent: o.text })));
+    const msg = add('bot outbox',
+      h('span', { className: 'tag', textContent: `${CFG.chat.channel} reply that would be sent` }),
+      ...r.replies.map((x) => h('p', { textContent: x.text })), ...boxes);
+    if (boxes.length) {
+      for (const e of document.querySelectorAll('[data-result]')) e.removeAttribute('data-result');
+      boxes[0].setAttribute('data-result', '');
+    }
+    showChoices(r.choices);
+    showSoFar();
+    $('#message').value = '';
+    msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return r;
+  }
+
+  $('#send').addEventListener('click', () => send($('#message').value));
+  $('#message').addEventListener('keydown', (e) => { if (e.key === 'Enter') send($('#message').value); });
+  $('#restart').addEventListener('click', greet);
+  $('[data-demo]').addEventListener('click', () => {
+    greet();
+    let r = send('2 cords seasoned oak to 14 Birch Rd Friday');
+    // If Friday is too soon for delivery, take the next delivery day offered.
+    for (let i = 0; i < 3 && r && r.state.step !== 'confirm' && r.choices.length; i++) r = send(r.choices[0].label);
+    send('make it 3');
+    send('YES');
+    const res = document.querySelector('[data-result]');
+    if (res) res.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('#suggest').append(...['I need some mulch', '3 yards of gravel', '10 cords of oak', '1 cord mixed hardwood to 9 Elm St on Monday']
+    .map((q) => h('button', { type: 'button', textContent: q, onclick: () => send(q) })));
+  greet();
+})();
+</script>
+</body>
+</html>

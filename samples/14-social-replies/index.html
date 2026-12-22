@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Fernwild Skincare" },
+  colors: { accent: "#a21caf" },
+  tools: ["n8n", "Meta", "Claude", "Google Sheets"],
+  platform: "Instagram",
+  maxChars: 1000,
+  shopLink: "shop.example.com/fw",
+  // The reply library, in order: the first entry whose words match is used.
+  // publicShort + dm: a comment gets a short public reply and the detail by DM (prices never go public).
+  replies: [
+    { id: "shipping", label: "Shipping question", keywords: ["ship", "shipping", "deliver", "delivery", "international", "postage", "canada"],
+      public: "Hi {handle}! We ship across the US in 3–5 working days and to Canada in 7–10. Shipping is ${fee}, and it's included on orders over ${over}." },
+    { id: "link", label: "Asking for the link", keywords: ["link", "where to buy", "where can i buy", "website", "shop", "buy"],
+      publicShort: "Hi {handle}! We've sent you the link by DM 💌", dm: "Hi {handle}! Here's our shop: {shop}" },
+    { id: "price", label: "Price question", keywords: ["price", "prices", "pricing", "how much", "cost", "costs", "$"],
+      publicShort: "Hi {handle}! We've sent you the prices by DM 💌", dm: "Hi {handle}! Here are our prices:\n{prices}", askContact: true },
+    { id: "compliment", label: "Compliment", keywords: ["love", "beautiful", "amazing", "obsessed", "gorgeous", "😍", "❤️", "💚", "🥰"],
+      public: "Thank you so much, {handle}! 💚" }
+  ],
+  text: {
+    askContact: "If you'd like help choosing for your skin type, reply with your email or phone number and our team will get in touch.",
+    thanksContact: "Thanks, {handle}! Our team will get in touch at {contact}.",
+    hiddenForPrivacy: "We've hidden your comment so your details stay private.",
+    badContact: "That email or phone number doesn't look quite right. Could you check it and send it again?"
+  },
+  // Never answered automatically: these go to the inbox for a person.
+  complaintWords: ["broken", "cracked", "damaged", "leaking", "refund", "return", "complaint", "disappointed", "terrible", "worst", "awful", "never arrived", "didn't arrive", "not arrived", "missing", "rash", "reaction", "burning", "allergic", "wrong order", "wrong item", "nobody answered", "no reply", "still waiting", "angry"],
+  // Hidden with no reply.
+  spamWords: ["followers", "promo", "crypto", "bitcoin", "giveaway", "click here", "dm me for", "earn money", "investment", "check my profile", "cheap"],
+  abuseWords: ["idiot", "idiots", "stupid", "trash", "garbage", "losers", "pathetic", "shut up", "scammers"],
+  sampleData: {
+    products: [
+      { name: "Night Repair Cream", size: "50 ml", price: 38, keywords: ["night cream", "night repair", "repair cream"] },
+      { name: "Daily Gel Cleanser", size: "150 ml", price: 22, keywords: ["cleanser", "gel cleanser", "face wash"] },
+      { name: "Calm Face Oil", size: "30 ml", price: 34, keywords: ["face oil", "oil"] }
+    ],
+    shipping: { fee: 6, includedOver: 50 },
+    examples: {
+      price: { channel: "comment", handle: "@maya.rose", text: "How much is the night cream? 😍", label: "Price question" },
+      shipping: { channel: "comment", handle: "@leo_hikes", text: "Do you ship to Canada?", label: "Shipping" },
+      link: { channel: "comment", handle: "@jules.k", text: "link?", label: "\"link?\"" },
+      complaint: { channel: "dm", handle: "@dana.m", text: "My order arrived with the jar cracked and nobody answered my email.", label: "Complaint" },
+      spam: { channel: "comment", handle: "@gr0wth.boost99", text: "🔥 Get 10k followers fast!!! DM me for cheap promo 💰", label: "Spam" },
+      abuse: { channel: "comment", handle: "@anon_4417", text: "this brand is trash, you're all idiots", label: "Abuse" },
+      email: { channel: "dm", handle: "@maya.rose", text: "Sure! It's maya.rose@example.com", label: "Gives an email" }
+    }
+  }
+};
+</script>
+<title>Instant replies to comments and DMs · Working sample</title>
+<style>
+:root { --accent: #a21caf; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 16px 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input[type="text"], textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { min-height: 76px; resize: vertical; }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+legend { font-weight: 600; font-size: 14px; margin-bottom: 4px; padding: 0; }
+.radios { display: flex; gap: 8px; flex-wrap: wrap; }
+.radios label { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 15px; border: 1px solid #c9ced4; border-radius: 8px; padding: 8px 12px; margin: 0; cursor: pointer; }
+.radios input { accent-color: var(--accent); margin: 0; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.actions button { flex: 1 1 auto; width: auto; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox p { margin: 0; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.incoming { border-left: 3px solid var(--accent); padding: 6px 0 6px 12px; }
+.incoming .who { font-size: 13px; color: var(--muted); }
+.incoming p { margin: 2px 0 0; white-space: pre-wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 34%; font-weight: 600; color: var(--muted); padding-right: 8px; }
+ol.log { margin: 0; padding-left: 20px; font-size: 14px; }
+ol.log li { padding: 4px 0; border-top: 1px solid var(--line); }
+ol.log li:first-child { border-top: 0; }
+ol.log .out { display: block; color: var(--muted); }
+.sep { border: 0; border-top: 2px solid var(--line); margin: 16px 0; }
+.how { margin: 16px 0 0; padding: 12px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.how strong { color: var(--ink); }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Instant replies to comments and DMs</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A comment or DM comes in. It gets a prepared reply from the reply library, prices go by DM, and an email or phone number becomes a lead. Spam is hidden. Complaints and anything unmatched go to a person.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="in-h">
+      <h2 id="in-h">A new comment or DM</h2>
+      <div class="chips" id="examples">Examples:</div>
+      <form id="incoming" novalidate autocomplete="off">
+        <fieldset>
+          <legend>Where</legend>
+          <div class="radios">
+            <label><input type="radio" name="channel" value="comment" checked> Comment on a post</label>
+            <label><input type="radio" name="channel" value="dm"> DM</label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="handle">From</label>
+          <input type="text" id="handle" name="handle" placeholder="@maya.rose" aria-describedby="err-handle">
+          <p id="err-handle" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="text">Comment or message</label>
+          <textarea id="text" name="text" aria-describedby="err-text"></textarea>
+          <p id="err-text" class="field-error" hidden></p>
+        </div>
+        <button type="submit" id="send" class="primary">Bring it in</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+      <div class="actions">
+        <button type="button" class="primary" data-demo>Run the example</button>
+        <button type="button" id="reset">Clear threads</button>
+      </div>
+      <p class="how"><strong>How this sample replies:</strong> plain word rules pick a prepared reply, and prices come from the product list. The live version uses an AI model (<span data-bind="model"></span>) for comments the rules miss: it may only pick one of the prepared replies, never write prices of its own. If none fits, a person answers.</p>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">What happens</h2>
+      <p id="res-empty" class="muted">Bring in a comment or DM, or tap an example, to see the replies.</p>
+      <div id="result" class="stack" data-result hidden aria-live="polite"></div>
+      <h3>Activity in this session</h3>
+      <p id="log-empty" class="muted">Nothing yet. Each person gets one automatic reply per thread.</p>
+      <ol id="log" class="log"></ol>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own account, reply library and lead sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+
+  // Drop control and text-direction characters so pasted text can't garble anything.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  const tokens = (s) => s.toLowerCase().match(/[a-z0-9']+/g) || [];
+  // Word keywords match whole words; keywords with symbols or emoji match anywhere.
+  function has(text, kw) {
+    if (/[^a-z0-9' ]/i.test(kw)) return text.toLowerCase().includes(kw.toLowerCase());
+    const toks = tokens(text);
+    const p = tokens(kw);
+    for (let i = 0; i + p.length <= toks.length; i++) if (p.every((w, j) => toks[i + j] === w)) return true;
+    return false;
+  }
+  const hits = (text, list) => list.filter((k) => has(text, k));
+  const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+
+  function normalizePhone(raw) {
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return '';
+    return '+1' + d;
+  }
+
+  /** Email or phone in a message, and whether it looks like someone tried to give one. */
+  function findContact(text) {
+    const withAt = (text.match(/[^\s<>()"',;:]+@[^\s<>()"',;:]*/g) || []).map((e) => e.replace(/[.!?]+$/, '').toLowerCase());
+    const email = withAt.find((e) => EMAIL_RE.test(e) && /\.[a-z]{2,}$/.test(e) && e.length <= 254) || '';
+    const runs = text.match(/\+?\d[\d\s().-]{5,}\d/g) || [];
+    const phone = runs.map(normalizePhone).find(Boolean) || '';
+    const attempt = withAt.length > 0 || runs.length > 0 || (/\b(phone|number|cell|mobile|email)\b/i.test(text) && /\d|@/.test(text));
+    return { email, phone, attempt };
+  }
+
+  /** Check an incoming event. Returns { ok, errors, event }. */
+  function validate(e, cfg = CFG) {
+    const errors = {};
+    const channel = String(e.channel || '');
+    if (!['comment', 'dm'].includes(channel)) errors.channel = 'Choose a comment or a DM.';
+    const handle = clean(e.handle);
+    if (!handle) errors.handle = "Enter who it's from, like @maya.rose.";
+    else if (!/^@?[a-z0-9._]{1,30}$/i.test(handle)) errors.handle = 'A handle is up to 30 letters, numbers, dots or underscores, like @maya.rose.';
+    const text = clean(e.text);
+    if (!text) errors.text = 'Type the comment or message.';
+    else if (text.length > cfg.maxChars) errors.text = `That's too long for one comment or message (${text.length.toLocaleString('en-US')} characters). Keep it under ${cfg.maxChars.toLocaleString('en-US')}.`;
+    const ok = !Object.keys(errors).length;
+    return { ok, errors, event: ok ? { channel, who: '@' + handle.replace(/^@/, '').toLowerCase(), text, postId: e.postId || 'post-1', commentId: e.commentId || '' } : null };
+  }
+
+  /**
+   * Handle one comment or DM. threads: what's happened so far (one auto-reply per person per thread).
+   * opts.forceEntry: a prepared reply id picked by the live AI model for a message the rules didn't match.
+   * Returns { ok, threads, result } or { ok: false, errors }.
+   */
+  function handle(threads, input, now, cfg = CFG, opts = {}) {
+    const v = validate(input, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const e = v.event;
+    const T = JSON.parse(JSON.stringify(threads || {}));
+    const fresh = () => ({ autoReplies: 0, askedForContact: false, contactTries: 0 });
+    const key = e.channel === 'comment' ? `post:${e.postId}:${e.who}` : `dm:${e.who}`;
+    const th = (T[key] = T[key] || fresh());
+    const dmTh = (T['dm:' + e.who] = T['dm:' + e.who] || fresh());
+    const person = (T['who:' + e.who] = T['who:' + e.who] || { topic: null, leadSaved: false });
+    const where = e.channel === 'dm' ? `${cfg.platform} DM` : `${cfg.platform} comment on ${e.postId}`;
+    const res = { kind: 'reply', entry: null, why: '', publicReply: null, dm: null, lead: null, hide: null, inbox: null, needsModel: false };
+    const done = () => ({ ok: true, threads: T, result: res });
+    const toInbox = (why, priority = 'normal') => {
+      res.kind = 'inbox';
+      res.why = why;
+      res.inbox = { priority, from: e.who, where, message: e.text, why };
+      return done();
+    };
+    const vars = { handle: e.who, shop: cfg.shopLink, fee: cfg.sampleData.shipping.fee, over: cfg.sampleData.shipping.includedOver };
+
+    // 1. Spam and abuse: hidden, never answered.
+    if (!opts.forceEntry) {
+      const spam = hits(e.text, cfg.spamWords);
+      const abuse = hits(e.text, cfg.abuseWords);
+      if (spam.length || abuse.length) {
+        const what = spam.length ? `Spam (${spam.join(', ')})` : `Abuse (${abuse.join(', ')})`;
+        if (e.channel === 'comment') {
+          res.kind = 'hide';
+          res.why = `${what}: the comment is hidden and gets no reply.`;
+          res.hide = { commentId: e.commentId || '(this comment)', where };
+        } else {
+          res.kind = 'ignore';
+          res.why = `${what} in a DM: no reply, and it is left in message requests.`;
+        }
+        return done();
+      }
+    }
+
+    // 2. An email or phone number: the lead is saved.
+    const c = findContact(e.text);
+    if (c.email || c.phone) {
+      if (person.leadSaved) return toInbox('Sent contact details again; the lead is already saved, so a person checks it.');
+      const answered = dmTh.askedForContact;
+      person.leadSaved = true;
+      dmTh.askedForContact = false;
+      res.kind = 'lead';
+      res.lead = { Date: now.slice(0, 10), Handle: e.who, Channel: e.channel === 'dm' ? `${cfg.platform} DM` : `${cfg.platform} comment`, Email: c.email, Phone: c.phone, Interest: person.topic || 'not stated', Source: 'Social auto-reply' };
+      const thanks = fill(cfg.text.thanksContact, { ...vars, contact: c.email || c.phone });
+      if (e.channel === 'comment') {
+        res.hide = { commentId: e.commentId || '(this comment)', where };
+        res.dm = cfg.text.hiddenForPrivacy + ' ' + thanks;
+        res.why = 'Contact details in a public comment: lead saved, comment hidden to keep them private, thank-you by DM.';
+      } else {
+        res.dm = thanks;
+        res.why = answered ? 'Answered our question with contact details: lead saved, thank-you sent.' : 'Contact details in a DM: lead saved, thank-you sent.';
+      }
+      return done();
+    }
+    if (c.attempt && e.channel === 'dm' && dmTh.askedForContact && dmTh.contactTries < 1) {
+      dmTh.contactTries += 1;
+      res.dm = cfg.text.badContact;
+      res.why = "Tried to send contact details, but they didn't pass the check: asked once to send them again.";
+      return done();
+    }
+
+    // 3. Complaints always go to a person.
+    const complaint = opts.forceEntry ? [] : hits(e.text, cfg.complaintWords);
+    if (complaint.length) return toInbox(`Complaint (${complaint.join(', ')}): a person answers, no automatic reply.`, 'high');
+
+    // 4. One automatic reply per person per thread, so replies never loop.
+    if (th.autoReplies >= 1) return toInbox(`Already auto-replied once to ${e.who} in this thread, so a person takes it from here.`);
+
+    // 5. The prepared reply.
+    let entry = null;
+    let matched = [];
+    if (opts.forceEntry) entry = cfg.replies.find((r) => r.id === opts.forceEntry) || null;
+    else for (const r of cfg.replies) { matched = hits(e.text, r.keywords); if (matched.length) { entry = r; break; } }
+    if (!entry) {
+      res.needsModel = true;
+      return toInbox('No prepared reply matches, so a person answers.');
+    }
+    let topic = entry.id;
+    if (entry.id === 'price') {
+      const p = cfg.sampleData.products.find((x) => hits(e.text, x.keywords).length);
+      const list = p ? [p] : cfg.sampleData.products;
+      vars.prices = list.map((x) => `• ${x.name} (${x.size}): $${x.price}`).join('\n');
+      if (p) topic = 'price: ' + p.name;
+    }
+    if (e.channel === 'comment') {
+      if (entry.dm) { res.publicReply = fill(entry.publicShort, vars); res.dm = fill(entry.dm, vars); }
+      else res.publicReply = fill(entry.public, vars);
+    } else {
+      res.dm = fill(entry.dm || entry.public, vars);
+    }
+    if (entry.askContact && res.dm) { res.dm += '\n\n' + cfg.text.askContact; dmTh.askedForContact = true; }
+    th.autoReplies += 1;
+    if (e.channel === 'comment' && res.dm) dmTh.autoReplies += 1;
+    person.topic = person.topic || topic;
+    res.entry = entry.id;
+    res.why = opts.forceEntry
+      ? `The AI model picked the prepared reply "${entry.label}".`
+      : `Matched the prepared reply "${entry.label}" (words: ${matched.join(', ')})${entry.dm && e.channel === 'comment' ? '. Short public reply, detail by DM.' : '.'}`;
+    return done();
+  }
+
+  window.Sample = { handle, validate, findContact };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const nowWall = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Instant replies · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  const model = CFG.tools.find((t) => /claude|gpt|gemini|model/i.test(t)) || 'an AI model';
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = model;
+
+  let threads = {};
+  let nextComment = 1;
+  const form = $('#incoming');
+  const FIELDS = ['handle', 'text'];
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      form.elements[f].setAttribute('aria-invalid', errors[f] ? 'true' : 'false');
+      $('#err-' + f).textContent = errors[f] || '';
+      $('#err-' + f).hidden = !errors[f];
+    }
+    const n = Object.keys(errors).length;
+    $('#form-error').textContent = n ? `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was sent.` : '';
+    $('#form-error').hidden = !n;
+  }
+
+  const box = (label, ...kids) => h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: label }), ...kids);
+  const kv = (obj) => h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(obj).map(([k, v]) =>
+    h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) })))));
+
+  function render(ev, r, append = false) {
+    const x = r.result;
+    const kids = [
+      h('div', { className: 'incoming' },
+        h('span', { className: 'who', textContent: `${ev.channel === 'dm' ? 'DM' : 'Comment'} from ${ev.who}` }),
+        h('p', { textContent: ev.text })),
+      h('div', { className: 'note' }, h('span', { className: 'tag', textContent: 'Rule' }), h('p', { textContent: x.why })),
+    ];
+    if (x.hide) kids.push(box(`Hide action that would be sent to ${CFG.tools.includes('Meta') ? 'Meta' : CFG.platform}`, h('p', { textContent: `Hide ${x.hide.where}` })));
+    if (x.publicReply) kids.push(box('Public reply that would be posted under the comment', h('p', { textContent: x.publicReply })));
+    if (x.dm) kids.push(box(`DM that would be sent to ${ev.who}`, h('p', { textContent: x.dm })));
+    if (x.lead) kids.push(box('Lead row that would be added to Google Sheets', kv(x.lead)));
+    if (x.inbox) kids.push(box(`Inbox item that would be created for the team (${x.inbox.priority} priority)`, kv({ From: x.inbox.from, Where: x.inbox.where, Message: x.inbox.message })));
+    if (x.kind === 'ignore') kids.push(h('div', { className: 'note' }, h('span', { className: 'tag', textContent: 'No reply' }), h('p', { textContent: 'Nothing is sent.' })));
+    if (append) $('#result').append(h('hr', { className: 'sep' }), ...kids);
+    else $('#result').replaceChildren(...kids);
+    $('#result').hidden = false;
+    $('#res-empty').hidden = true;
+
+    const short = ev.text.length > 70 ? ev.text.slice(0, 69) + '…' : ev.text;
+    const outcome = { reply: x.entry ? `Auto-reply: ${x.entry}` : 'Reply', lead: 'Lead saved', hide: 'Hidden', inbox: 'To a person', ignore: 'Ignored' }[x.kind];
+    $('#log').append(h('li', {}, `${ev.who} (${ev.channel === 'dm' ? 'DM' : 'comment'}): ${short}`, h('span', { className: 'out', textContent: outcome })));
+    while ($('#log').children.length > 30) $('#log').firstElementChild.remove();
+    $('#log-empty').hidden = true;
+  }
+
+  function bring(input, append = false) {
+    const r = S.handle(threads, { ...input, commentId: input.channel === 'comment' ? 'comment-' + nextComment++ : '' }, nowWall());
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) return null;
+    threads = r.threads;
+    render(S.validate(input).event, r, append);
+    if (window.innerWidth < 780) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return r;
+  }
+
+  function fillForm(ex) {
+    form.querySelector(`input[name="channel"][value="${ex.channel}"]`).checked = true;
+    form.elements.handle.value = ex.handle;
+    form.elements.text.value = ex.text;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    bring({ channel: form.querySelector('input[name="channel"]:checked').value, handle: form.elements.handle.value, text: form.elements.text.value });
+  });
+  for (const [id, ex] of Object.entries(CFG.sampleData.examples)) {
+    $('#examples').append(h('button', { type: 'button', textContent: ex.label, dataset: { example: id }, onclick: () => { fillForm(ex); bring(ex); } }));
+  }
+  function reset() {
+    threads = {};
+    $('#log').replaceChildren();
+    $('#log-empty').hidden = false;
+    $('#result').replaceChildren();
+    $('#result').hidden = true;
+    $('#res-empty').hidden = false;
+    showErrors({});
+  }
+  $('#reset').addEventListener('click', reset);
+  $('[data-demo]').addEventListener('click', () => {
+    reset();
+    ['price', 'email'].forEach((id, i) => { fillForm(CFG.sampleData.examples[id]); bring(CFG.sampleData.examples[id], i > 0); });
+  });
+})();
+</script>
+</body>
+</html>

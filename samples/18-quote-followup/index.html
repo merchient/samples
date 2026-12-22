@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Summit Ridge Fencing", owner: "Hollis" },
+  colors: { accent: "#115e59" },
+  tools: ["n8n", "Google Sheets", "Gmail", "Twilio"],
+  timeZone: "America/Denver",
+  sendTime: "9:00 AM",              // when the daily run goes out (the workflow's schedule)
+  noSendDays: ["Sat", "Sun"],       // no follow-ups on these days
+  minGapHours: 48,                  // never two touches closer than this
+  closeAfterDays: 4,                // after the last call, close as "no response" this many days later
+  ownerTaskOver: 5000,              // quotes above this amount also get a task for the owner
+  optOutLine: "Reply STOP to opt out.",
+  // Follow-up steps, counted in days from the day the quote was sent.
+  // Placeholders: {first_name} {quote_id} {job} {amount} {owner} {business}
+  steps: [
+    { day: 2, name: "Friendly check-in", subject: "Your quote {quote_id} from {business}",
+      email: "Hi {first_name},\n\nJust checking that the quote for your {job} ({amount}) came through all right. You can see it here: [your quote link]\n\n{owner}, {business}",
+      text: "Hi {first_name}, {owner} at {business} here. Checking our quote {quote_id} for your {job} reached you: [your quote link]" },
+    { day: 5, name: "Answer questions", subject: "Any questions about quote {quote_id}?",
+      email: "Hi {first_name},\n\nPeople often ask about materials, gate options and how long the install takes. Happy to go through any of it, or adjust the quote. Just reply to this email.\n\n{owner}, {business}",
+      text: "Hi {first_name}, any questions on your {job} quote ({amount})? Materials, gates, timing: happy to go through it or adjust it. Just reply." },
+    { day: 10, name: "Last call", subject: "Shall I hold an install date for you?",
+      email: "Hi {first_name},\n\nI'm planning next month's installs and wanted to check in before I close quote {quote_id}. If you'd like to go ahead, reply and I'll hold a date for you.\n\n{owner}, {business}",
+      text: "Hi {first_name}, last check on quote {quote_id} before I close it. Want me to hold an install date? Just reply." }
+  ],
+  sampleData: {
+    // Days are counted back from the day the page opens. step = follow-ups already sent.
+    quotes: [
+      { id: "Q-2101", customer: "Harper Quinlan", email: "harper.quinlan@example.com", phone: "(406) 555-0131", job: "Cedar privacy fence", amount: 4850, sentDaysAgo: 2, lastContactDaysAgo: 2, step: 0, status: "open", channel: "email" },
+      { id: "Q-2102", customer: "Mateo Ruiz", email: "mateo.ruiz@example.com", phone: "(406) 555-0132", job: "Ranch rail fence, 400 ft", amount: 12400, sentDaysAgo: 5, lastContactDaysAgo: 3, step: 1, status: "open", channel: "sms" },
+      { id: "Q-2103", customer: "Avery Lindgren", email: "avery.lindgren@example.org", phone: "(406) 555-0133", job: "Chain-link dog run", amount: 2150, sentDaysAgo: 10, lastContactDaysAgo: 5, step: 2, status: "open", channel: "email" },
+      { id: "Q-2104", customer: "Noor Hassan", email: "noor.hassan@example.com", phone: "(406) 555-0134", job: "Vinyl pool fence", amount: 3600, sentDaysAgo: 6, lastContactDaysAgo: 1, step: 1, status: "open", channel: "sms" },
+      { id: "Q-2105", customer: "Ellis Brandt", email: "ellis.brandt@example.com", phone: "(406) 555-0135", job: "Steel driveway gate", amount: 6900, sentDaysAgo: 15, lastContactDaysAgo: 5, step: 3, status: "open", channel: "email" },
+      { id: "Q-2106", customer: "Rina Takeda", email: "rina.takeda@example.com", phone: "", job: "Garden fence repair", amount: 1980, sentDaysAgo: 4, lastContactDaysAgo: 1, step: 1, status: "accepted", channel: "email" },
+      { id: "Q-2107", customer: "Colm Byrne", email: "colm.byrne@example.org", phone: "(406) 555-0137", job: "Horizontal slat fence", amount: 5400, sentDaysAgo: 8, lastContactDaysAgo: 2, step: 2, status: "replied", channel: "sms" },
+      { id: "Q-2108", customer: "Sofia Marino", email: "sofia.marino@example.com", phone: "(406) 555-0138", job: "Picket fence and gate", amount: 2700, sentDaysAgo: 1, lastContactDaysAgo: 1, step: 0, status: "open", channel: "email" },
+      { id: "Q-2109", customer: "Theo Grant", email: "theo.grant@example.com", phone: "(406) 555-0139", job: "Composite privacy screen", amount: 8200, sentDaysAgo: 7, lastContactDaysAgo: 2, step: 1, status: "declined", channel: "email" },
+      { id: "Q-2110", customer: "Lena Fischer", email: "lena.fischer@example.com", phone: "555-01", job: "Split-rail fence", amount: 3300, sentDaysAgo: 3, lastContactDaysAgo: 3, step: 0, status: "open", channel: "sms" }
+    ]
+  }
+};
+</script>
+<title>Quote follow-up · Working sample</title>
+<style>
+:root { --accent: #115e59; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 62ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .wide { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+button.demo { margin: 0 0 16px; }
+.daypick { display: flex; gap: 8px; margin-bottom: 12px; }
+.daypick button { flex: 0 0 auto; padding: 10px 14px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.ok { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff); font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox + .outbox { margin-top: 10px; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre, .note pre { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: pre-wrap; }
+.outbox .to { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.outbox .subject { margin: 0 0 6px; font-weight: 600; }
+.outbox .why { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.summary { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff); font-weight: 600; }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; width: 100%; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td .marks { display: flex; gap: 4px; margin: 4px 0 2px; }
+td .marks button { font-size: 13px; padding: 3px 8px; }
+.act-send { color: var(--accent); font-weight: 600; }
+.act-close, .act-stuck { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Quote follow-up</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Every sent quote gets up to three follow-ups: a check-in on day 2, an offer to answer questions on day 5 and a last call on day 10. Never two within 48 hours, never at weekends. Mark a quote accepted, declined or replied and its follow-ups stop. Move "today" to see what goes out each day.</p>
+  <button type="button" class="primary demo" data-demo>Run the example: today's follow-ups</button>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="day-h">
+      <h2 id="day-h">Today</h2>
+      <div class="daypick">
+        <button type="button" id="prev-day" aria-label="Day before">‹</button>
+        <input id="today" type="date" aria-label="Today" aria-describedby="day-error">
+        <button type="button" id="next-day" aria-label="Day after">›</button>
+      </div>
+      <button type="button" id="run" class="primary">Run follow-ups for this day</button>
+      <p id="day-error" class="error" role="alert" hidden></p>
+      <p class="muted" id="run-note"></p>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">What goes out</h2>
+      <p id="res-empty" class="muted">Run the follow-ups to see the messages, the owner tasks and the sheet updates for that day.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <div id="summary" class="summary" data-result hidden></div>
+        <div id="messages"></div>
+        <div id="tasks"></div>
+        <div id="sheet" class="outbox"></div>
+        <div id="waiting" class="note"></div>
+      </div>
+    </section>
+
+    <section class="card wide" aria-labelledby="quotes-h">
+      <h2 id="quotes-h">Sent quotes</h2>
+      <p class="muted" style="margin-top:0">From the quotes sheet. Mark one accepted, declined or replied to stop its follow-ups.</p>
+      <div id="quotes-box" class="tablebox"><table id="quotes"></table></div>
+      <div id="mark-result" style="margin-top:12px" aria-live="polite"></div>
+    </section>
+
+    <section class="card wide" aria-labelledby="add-h">
+      <h2 id="add-h">Add a quote sent today</h2>
+      <form id="add-form" novalidate autocomplete="off">
+        <div class="row2">
+          <div class="field"><label for="q-customer">Customer</label><input id="q-customer" name="customer" aria-describedby="err-customer"><p id="err-customer" class="field-error" hidden></p></div>
+          <div class="field"><label for="q-job">For</label><input id="q-job" name="job" placeholder="Cedar privacy fence" aria-describedby="err-job"><p id="err-job" class="field-error" hidden></p></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="q-email">Email <span class="opt">(optional)</span></label><input id="q-email" name="email" type="email" inputmode="email" aria-describedby="err-email"><p id="err-email" class="field-error" hidden></p></div>
+          <div class="field"><label for="q-phone">Mobile <span class="opt">(optional)</span></label><input id="q-phone" name="phone" type="tel" inputmode="tel" aria-describedby="err-phone"><p id="err-phone" class="field-error" hidden></p></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="q-amount">Amount ($)</label><input id="q-amount" name="amount" inputmode="decimal" aria-describedby="err-amount"><p id="err-amount" class="field-error" hidden></p></div>
+          <div class="field"><label for="q-channel">Follow up by</label><select id="q-channel" name="channel"><option value="email">Email</option><option value="sms">Text</option></select></div>
+        </div>
+        <button type="submit" id="add" class="primary">Add the quote</button>
+        <p id="add-error" class="error" role="alert" hidden></p>
+        <p id="add-ok" class="ok" hidden></p>
+      </form>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run this every weekday morning on your own quotes sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Days are "YYYY-MM-DD" on the business's own calendar.
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
+  const dayNum = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
+  const fromNum = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  const addDays = (d, n) => fromNum(dayNum(d) + n);
+  const daysBetween = (a, b) => dayNum(b) - dayNum(a);
+  const weekday = (d) => DAY_NAMES[new Date(dayNum(d) * 864e5).getUTCDay()];
+  const fmtDate = (d) => { const x = new Date(dayNum(d) * 864e5); return `${DAY_NAMES[x.getUTCDay()]} ${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
+  const later = (a, b) => (a > b ? a : b);
+  /** Today on the business's calendar. */
+  const todayIn = (timeZone, d = new Date()) => d.toLocaleString('sv-SE', { timeZone }).slice(0, 10);
+  const isSendDay = (d, cfg = CFG) => !cfg.noSendDays.includes(weekday(d));
+  function nextSendDay(d, cfg = CFG) {
+    for (let i = 0; i < 8; i++) if (isSendDay(addDays(d, i), cfg)) return addDays(d, i);
+    return d;
+  }
+
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max}.`;
+  const emailOk = (e) => e.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e) && /\.[^\s@.]{2,}$/.test(e);
+  function normalizePhone(raw) {
+    raw = clean(raw);
+    if (!raw || raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+  const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+
+  /** The example quotes, placed relative to a day. */
+  function sampleQuotes(today, cfg = CFG) {
+    return cfg.sampleData.quotes.map(({ sentDaysAgo, lastContactDaysAgo, ...q }) => ({ ...q, sent: addDays(today, -sentDaysAgo), lastContact: addDays(today, -lastContactDaysAgo) }));
+  }
+
+  const STOPPED = {
+    accepted: 'Accepted: follow-ups stopped.',
+    declined: 'Declined: follow-ups stopped.',
+    replied: 'Replied: a person takes it from here, so follow-ups stopped.',
+    closed: 'Closed.',
+  };
+
+  function channelFor(q) {
+    const email = clean(q.email).toLowerCase();
+    const okEmail = emailOk(email);
+    const phone = normalizePhone(q.phone);
+    const noPhone = clean(q.phone) ? `The phone number "${clip(clean(q.phone), 30)}" isn't a valid mobile` : 'No mobile number on the quote';
+    const noEmail = email ? `The email "${clip(email, 40)}" doesn't look right` : 'No email on the quote';
+    if (q.channel === 'sms') {
+      if (phone) return { channel: 'sms', to: phone };
+      if (okEmail) return { channel: 'email', to: email, reason: `${noPhone}, so this goes by email.` };
+    } else {
+      if (okEmail) return { channel: 'email', to: email };
+      if (phone) return { channel: 'sms', to: phone, reason: `${noEmail}, so this goes by text.` };
+    }
+    return { channel: null, reason: `${noEmail}. ${noPhone}.` };
+  }
+
+  /** What happens to one quote on one day. */
+  function evaluate(q, today, weekend, cfg) {
+    const base = { quote: q, ownerTask: null };
+    if (STOPPED[q.status]) return { ...base, action: 'stopped', reason: STOPPED[q.status] };
+    const gapDays = Math.ceil(cfg.minGapHours / 24);
+    const gapReady = addDays(q.lastContact, gapDays);
+    const big = q.amount > cfg.ownerTaskOver;
+    const step = cfg.steps[q.step];
+    const task = (title) => ({ title, quote_id: q.id, owner: cfg.business.owner, due: today });
+    if (!step) {
+      const closeOn = addDays(q.lastContact, cfg.closeAfterDays);
+      if (today < closeOn || weekend) {
+        const on = nextSendDay(later(closeOn, today), cfg);
+        return { ...base, action: 'wait', nextDate: on, reason: `All ${cfg.steps.length} follow-ups sent. Closes as no response on ${fmtDate(on)} if there's no answer.` };
+      }
+      return {
+        ...base, action: 'close', reason: `No answer ${daysBetween(q.lastContact, today)} days after the last call: closed as no response.`,
+        sheetUpdate: { quote_id: q.id, status: 'closed: no response' },
+        ownerTask: big ? task(`${q.id} for ${q.customer} (${money(q.amount)}) closed with no response. Worth a call before it goes cold.`) : null,
+      };
+    }
+    const n = q.step + 1;
+    const due = addDays(q.sent, step.day);
+    const nextDate = nextSendDay(later(later(due, gapReady), today), cfg);
+    if (today < due) return { ...base, action: 'wait', nextDate, reason: `Step ${n} (${step.name}) is due ${fmtDate(nextSendDay(due, cfg))}.` };
+    if (today < gapReady) return { ...base, action: 'wait', nextDate, reason: `Last contact was ${fmtDate(q.lastContact)}, and touches need ${cfg.minGapHours} hours between them. Step ${n} goes ${fmtDate(nextDate)}.` };
+    if (weekend) return { ...base, action: 'wait', nextDate, reason: `Step ${n} is due, but nothing goes out at weekends. It goes ${fmtDate(nextDate)}.` };
+
+    const ch = channelFor(q);
+    if (!ch.channel) {
+      return { ...base, action: 'stuck', reason: `${ch.reason} Nothing can be sent.`, sheetUpdate: { quote_id: q.id, flag: 'no way to reach' },
+        ownerTask: task(`No way to reach ${q.customer} about ${q.id} (${money(q.amount)}): check the contact details.`) };
+    }
+    const vars = { first_name: clean(q.customer).split(/\s+/)[0] || 'there', quote_id: q.id, job: lowerFirst(clean(q.job)), amount: money(q.amount), owner: cfg.business.owner, business: cfg.business.name };
+    const after = cfg.steps[n];
+    const nextOn = after ? nextSendDay(later(addDays(q.sent, after.day), addDays(today, gapDays)), cfg) : nextSendDay(addDays(today, cfg.closeAfterDays), cfg);
+    return {
+      ...base, action: 'send', step: { n, name: step.name, day: step.day }, channel: ch.channel, to: ch.to, reason: ch.reason || '',
+      subject: ch.channel === 'email' ? fill(step.subject, vars) : undefined,
+      body: ch.channel === 'email' ? fill(step.email, vars) : fill(step.text, vars) + '\n' + cfg.optOutLine,
+      sheetUpdate: { quote_id: q.id, step: n, last_contact: today, next_step_on: nextOn },
+      ownerTask: big ? task(`Call ${q.customer} about ${q.id} (${money(q.amount)}): step ${n}, ${step.name.toLowerCase()}, goes out today.`) : null,
+    };
+  }
+
+  /** The daily run: what each quote gets on this day. */
+  function runDay(quotes, today, cfg = CFG) {
+    today = clean(today);
+    if (!DATE.test(today) || Number.isNaN(dayNum(today))) return { ok: false, error: 'Pick a date to run the follow-ups for.' };
+    const weekend = !isSendDay(today, cfg);
+    const results = quotes.map((q) => evaluate(q, today, weekend, cfg));
+    const of = (a) => results.filter((r) => r.action === a);
+    return {
+      ok: true, today, weekend, nextSendDay: nextSendDay(today, cfg), results,
+      messages: of('send'), ownerTasks: results.map((r) => r.ownerTask).filter(Boolean), sheetUpdates: results.map((r) => r.sheetUpdate).filter(Boolean),
+      counts: { send: of('send').length, close: of('close').length, stuck: of('stuck').length, wait: of('wait').length, stopped: of('stopped').length },
+    };
+  }
+
+  /** The quotes after a run: sent steps recorded, closed quotes closed. So no step is ever sent twice. */
+  function applyRun(quotes, run) {
+    const by = new Map(run.results.map((r) => [r.quote.id, r]));
+    return quotes.map((q) => {
+      const r = by.get(q.id);
+      if (r?.action === 'send') return { ...q, step: r.step.n, lastContact: run.today };
+      if (r?.action === 'close') return { ...q, status: 'closed' };
+      return q;
+    });
+  }
+
+  /** Mark a quote accepted, declined or replied. */
+  function markQuote(quotes, id, status, today) {
+    const q = quotes.find((x) => x.id === id);
+    if (!q || !['accepted', 'declined', 'replied'].includes(status)) return { ok: false, error: 'That quote or status is not in the list.' };
+    return { ok: true, quotes: quotes.map((x) => (x.id === id ? { ...x, status } : x)), sheetUpdate: { quote_id: id, status, last_contact: today } };
+  }
+
+  /** Check a quote typed in. A customer with an open quote is pointed to it instead of getting a second. */
+  function validateQuote(input, quotes, today, cfg = CFG) {
+    const v = {};
+    for (const k of ['customer', 'email', 'phone', 'amount', 'job', 'channel']) v[k] = clean(input[k]);
+    const errors = {};
+    if (!v.customer) errors.customer = 'Enter the customer name.';
+    else if (v.customer.length > 100) errors.customer = tooLong('Name', v.customer.length, 100);
+    if (!v.job) errors.job = 'Say what the quote is for.';
+    else if (v.job.length > 120) errors.job = tooLong('That', v.job.length, 120);
+    if (v.email && !emailOk(v.email)) errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    let phone = '';
+    if (v.phone && !(phone = normalizePhone(v.phone))) errors.phone = "That mobile number doesn't look right. Use 10 digits, like (406) 555-0142.";
+    if (!v.email && !v.phone) errors.email = 'Give an email or a mobile number for the follow-ups.';
+    const a = v.amount.replace(/[$,\s]/g, '');
+    const amount = Number(a);
+    if (!a) errors.amount = 'Enter the quote amount.';
+    else if (!/^-?\d+(\.\d{1,2})?$/.test(a)) errors.amount = 'Enter the amount in dollars, like 3,450.';
+    else if (amount <= 0) errors.amount = 'The amount must be more than $0.';
+    else if (amount > 10000000) errors.amount = 'That amount is too large. Check it.';
+    if (!errors.customer && (v.email || phone)) {
+      const email = v.email.toLowerCase();
+      const dup = quotes.find((q) => q.status === 'open' && ((email && clean(q.email).toLowerCase() === email) || (phone && normalizePhone(q.phone) === phone)));
+      if (dup) errors.customer = `${dup.customer} already has an open quote, ${dup.id} (${money(dup.amount)}, sent ${fmtDate(dup.sent)}). Its follow-ups carry on. To start a new one, mark it declined first.`;
+    }
+    const ok = Object.keys(errors).length === 0;
+    const nextId = 'Q-' + (Math.max(2100, ...quotes.map((q) => +String(q.id).replace(/\D/g, '') || 0)) + 1);
+    return { ok, errors, quote: ok ? { id: nextId, customer: v.customer, email: v.email.toLowerCase(), phone: phone ? v.phone : '', job: v.job, amount, sent: today, lastContact: today, step: 0, status: 'open', channel: v.channel === 'sms' ? 'sms' : 'email' } : null };
+  }
+
+  window.Sample = { sampleQuotes, runDay, applyRun, markQuote, validateQuote, nextSendDay, isSendDay, addDays, fmtDate, todayIn, money, normalizePhone };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const showPhone = (e164) => `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Quote follow-up · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  $('#run-note').textContent = `The live run goes out at ${CFG.sendTime} on weekdays. Moving the day is a what-if: it doesn't record the sends.`;
+
+  // The example quotes sit around the first weekday from today, so the example always has something to send.
+  const anchor = S.nextSendDay(S.todayIn(CFG.timeZone));
+  let quotes = S.sampleQuotes(anchor);   // in memory only, gone on reload
+  let last = null;
+  $('#today').value = anchor;
+
+  function renderQuotes() {
+    const act = new Map((last?.results || []).map((r) => [r.quote.id, r]));
+    const label = (r) => !r ? '–' : r.action === 'send' ? `Step ${r.step.n} by ${r.channel === 'sms' ? 'text' : 'email'}` : r.action === 'close' ? 'Close: no response' : r.action === 'stuck' ? 'Owner task: no contact' : r.action === 'wait' && r.nextDate ? 'Next ' + S.fmtDate(r.nextDate) : r.action === 'wait' ? 'Waits' : 'Stopped';
+    $('#quotes').replaceChildren(
+      h('thead', {}, h('tr', {}, ...['Quote', 'Customer', 'Amount', 'Sent', 'Last contact', 'Done', 'Status', 'Follow up by', last ? S.fmtDate(last.today) : 'Today'].map((t) => h('th', { scope: 'col', textContent: t })))),
+      h('tbody', {}, ...quotes.map((q) => {
+        const r = act.get(q.id);
+        return h('tr', {},
+          h('td', { textContent: q.id }),
+          h('td', {}, h('div', { textContent: q.customer }), q.status === 'open' ? h('div', { className: 'marks' }, ...['accepted', 'declined', 'replied'].map((st) =>
+            h('button', { type: 'button', dataset: { mark: q.id, status: st }, textContent: st[0].toUpperCase() + st.slice(1) }))) : null), h('td', { className: 'num', textContent: S.money(q.amount) }),
+          h('td', { textContent: S.fmtDate(q.sent) }), h('td', { textContent: S.fmtDate(q.lastContact) }),
+          h('td', { textContent: `${q.step} of ${CFG.steps.length}` }), h('td', { textContent: q.status }),
+          h('td', { textContent: q.channel === 'sms' ? 'Text' : 'Email' }),
+          h('td', { className: 'act-' + (r?.action || 'none'), textContent: label(r) }));
+      })));
+  }
+
+  const chLabel = (c) => (c === 'sms' ? 'Text' : 'Email');
+  function render(r) {
+    last = r;
+    const sum = $('#summary');
+    if (r.weekend) sum.textContent = `${S.fmtDate(r.today)} is a weekend: no follow-ups. Anything due goes out ${S.fmtDate(r.nextSendDay)}.`;
+    else {
+      const parts = [plural(r.counts.send, 'follow-up', 'follow-ups') + ' to send'];
+      if (r.counts.close) parts.push(plural(r.counts.close, 'quote', 'quotes') + ' to close');
+      if (r.ownerTasks.length) parts.push(plural(r.ownerTasks.length, 'owner task', 'owner tasks'));
+      sum.textContent = `${S.fmtDate(r.today)}: ${listWords(parts)}.`;
+    }
+
+    $('#messages').replaceChildren(...r.messages.map((m) => h('div', { className: 'outbox' },
+      h('span', { className: 'tag', textContent: `${chLabel(m.channel)} that would be sent: ${m.quote.id}, step ${m.step.n} (${m.step.name})` }),
+      h('p', { className: 'to', textContent: 'To: ' + (m.channel === 'sms' ? showPhone(m.to) : m.to) + ' · ' + m.quote.customer }),
+      m.subject ? h('p', { className: 'subject', textContent: 'Subject: ' + m.subject }) : null,
+      h('pre', { textContent: m.body }),
+      m.reason ? h('p', { className: 'why', textContent: m.reason }) : null)));
+    $('#messages').hidden = !r.messages.length;
+
+    $('#tasks').replaceChildren(...r.ownerTasks.map((t) => h('div', { className: 'outbox' },
+      h('span', { className: 'tag', textContent: `Owner task that would be created for ${t.owner}` }),
+      h('pre', { textContent: `${t.title}\nDue: ${S.fmtDate(t.due)}` }))));
+    $('#tasks').hidden = !r.ownerTasks.length;
+
+    const cols = ['quote_id', 'step', 'last_contact', 'next_step_on', 'status', 'flag'].filter((c) => r.sheetUpdates.some((u) => c in u));
+    $('#sheet').hidden = !r.sheetUpdates.length;
+    $('#sheet').replaceChildren(
+      h('span', { className: 'tag', textContent: `${plural(r.sheetUpdates.length, 'sheet update', 'sheet updates')} that would be saved in Google Sheets` }),
+      h('div', { className: 'tablebox' }, h('table', {},
+        h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { scope: 'col', textContent: c })))),
+        h('tbody', {}, ...r.sheetUpdates.map((u) => h('tr', {}, ...cols.map((c) => h('td', { textContent: u[c] ?? '' }))))))));
+
+    const rest = r.results.filter((x) => x.action !== 'send');
+    $('#waiting').hidden = !rest.length;
+    $('#waiting').replaceChildren(
+      h('span', { className: 'tag', textContent: 'No follow-up message today' }),
+      h('ul', {}, ...rest.map((x) => h('li', { textContent: `${x.quote.id} ${x.quote.customer}: ${x.reason}` }))));
+
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    sum.hidden = false;
+    renderQuotes();
+  }
+
+  function run(scroll) {
+    const r = S.runDay(quotes, $('#today').value);
+    if (!r.ok) {
+      $('#day-error').textContent = r.error;
+      $('#day-error').hidden = false;
+      $('#today').setAttribute('aria-invalid', 'true');
+      last = null;
+      $('#results').hidden = true;
+      $('#summary').hidden = true;
+      $('#res-empty').hidden = false;
+      renderQuotes();
+      return;
+    }
+    $('#day-error').hidden = true;
+    $('#today').setAttribute('aria-invalid', 'false');
+    render(r);
+    if (scroll && window.innerWidth < 820) $('#res-h').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  const shift = (n) => { $('#today').value = S.addDays(/^\d{4}-\d{2}-\d{2}$/.test($('#today').value) ? $('#today').value : anchor, n); run(false); };
+  $('#run').addEventListener('click', () => run(true));
+  $('#prev-day').addEventListener('click', () => shift(-1));
+  $('#next-day').addEventListener('click', () => shift(1));
+  $('#today').addEventListener('change', () => { if (last) run(false); });
+  $('[data-demo]').addEventListener('click', () => { $('#today').value = anchor; run(true); });
+
+  $('#quotes').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mark]');
+    if (!b) return;
+    const day = /^\d{4}-\d{2}-\d{2}$/.test($('#today').value) ? $('#today').value : anchor;
+    const m = S.markQuote(quotes, b.dataset.mark, b.dataset.status, day);
+    if (!m.ok) return;
+    quotes = m.quotes;
+    $('#mark-result').replaceChildren(h('div', { className: 'outbox' },
+      h('span', { className: 'tag', textContent: 'Sheet update that would be saved' }),
+      h('pre', { textContent: `${m.sheetUpdate.quote_id}: status → ${m.sheetUpdate.status}, last_contact → ${m.sheetUpdate.last_contact}. Its follow-ups stop.` })));
+    if (last) run(false); else renderQuotes();
+  });
+
+  // ── Add a quote ──
+  const form = $('#add-form');
+  const FIELDS = ['customer', 'job', 'email', 'phone', 'amount'];
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const day = /^\d{4}-\d{2}-\d{2}$/.test($('#today').value) ? $('#today').value : anchor;
+    const input = Object.fromEntries([...FIELDS, 'channel'].map((f) => [f, form.elements[f].value]));
+    const v = S.validateQuote(input, quotes, day);
+    for (const f of FIELDS) {
+      const msg = v.errors[f];
+      form.elements[f].setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+    $('#add-ok').hidden = true;
+    if (!v.ok) {
+      const k = Object.keys(v.errors).length;
+      $('#add-error').textContent = `Fix the ${k === 1 ? 'field' : k + ' fields'} marked above. Nothing was added.`;
+      $('#add-error').hidden = false;
+      return;
+    }
+    $('#add-error').hidden = true;
+    quotes = [...quotes, v.quote];
+    form.reset();
+    $('#add-ok').textContent = `${v.quote.id} added for ${v.quote.customer}, sent ${S.fmtDate(day)}. Step 1 is due ${S.fmtDate(S.nextSendDay(S.addDays(day, CFG.steps[0].day)))}.`;
+    $('#add-ok').hidden = false;
+    if (last) run(false); else renderQuotes();
+  });
+
+  renderQuotes();
+})();
+</script>
+</body>
+</html>

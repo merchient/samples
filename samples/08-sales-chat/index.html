@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Copperleaf Pottery Studio" },
+  colors: { accent: "#9a3412" },
+  tools: ["n8n", "Claude", "Google Calendar", "Stripe"],
+  chat: { maxChars: 500, team: "the studio team", payLinkBase: "pay.example.com/c/" },
+  pricing: { groupDiscount: { fromPeople: 6, percent: 10 } },
+  booking: { minNoticeHours: 2 },
+  // Sample calendar for 15-minute video calls. "booked" times are already taken every week.
+  calls: {
+    minutes: 15, minNoticeHours: 2,
+    times: { Mon: ["10:00", "13:30", "16:00"], Tue: ["10:00", "13:30", "16:00"], Wed: ["10:00", "13:30", "16:00"], Thu: ["10:00", "13:30", "16:00"], Fri: ["10:00", "13:30"] },
+    booked: ["Wed 13:30", "Thu 10:00", "Thu 13:30"]
+  },
+  // Words that mean "let me talk to someone": hand off straight away.
+  personWords: ["human", "person", "someone", "somebody", "staff", "speak to", "talk to", "call me", "real person"],
+  sampleData: {
+    // The catalog. Every fact the assistant says comes from here.
+    classes: [
+      { id: "wheel", name: "Wheel throwing for beginners", price: 65, hours: 2.5, capacity: 10,
+        keywords: ["wheel", "throwing", "beginner", "beginners", "intro"],
+        includes: "clay, tools, an apron, and firing and glazing of two pieces (ready to collect about 3 weeks later)",
+        schedule: [{ day: "Tue", time: "18:00", seatsTaken: 2 }, { day: "Sat", time: "10:00", seatsTaken: 8 }] },
+      { id: "hand", name: "Hand-building: mugs and bowls", price: 55, hours: 2, capacity: 10,
+        keywords: ["hand building", "handbuilding", "hand built", "mug", "mugs", "bowl", "bowls"],
+        includes: "clay, tools, an apron, and firing of everything you make",
+        schedule: [{ day: "Wed", time: "18:30", seatsTaken: 4 }, { day: "Sun", time: "13:00", seatsTaken: 0 }] },
+      { id: "date", name: "Date night on the wheel", price: 60, hours: 2, capacity: 6,
+        keywords: ["date night", "couples", "couple class"],
+        includes: "clay, aprons, firing of one piece each, and tea or soft drinks",
+        schedule: [{ day: "Fri", time: "19:00", seatsTaken: 2 }] },
+      { id: "glaze", name: "Glazing workshop", price: 40, hours: 1.5, capacity: 8,
+        keywords: ["glaze", "glazing", "glazes"],
+        includes: "glazes, and firing of up to three bisque pieces from our shelf",
+        schedule: [{ day: "Thu", time: "18:00", seatsTaken: 1 }] }
+    ],
+    privateGroup: { pricePerPerson: 55, maxPeople: 20 },
+    giftCards: { amounts: [50, 100, 150], text: "They can be used for any class, last 12 months, and the code is emailed right after payment." },
+    policies: {
+      age: "Classes are for ages 12 and up. Anyone under 16 comes with an adult, who also books a seat.",
+      cancel: "You can cancel or move your seat up to 48 hours before the class at no charge. Inside 48 hours we can't refund, but you can send someone in your place.",
+      wear: "Wear clothes you don't mind getting clay on. For the wheel, short nails help."
+    }
+  }
+};
+</script>
+<title>Sales chat assistant · Working sample</title>
+<style>
+:root { --accent: #9a3412; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; flex: 0 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.chips .label { font-size: 14px; color: var(--muted); align-self: center; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 10px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; background: #fff; white-space: normal; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox dl { margin: 0; font-size: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; }
+.outbox dt { color: var(--muted); }
+.outbox dd { margin: 0; white-space: pre-wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.chat { display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
+.msg { max-width: 88%; padding: 10px 12px; border-radius: 14px; white-space: pre-wrap; }
+.msg p { margin: 0; }
+.msg p + p { margin-top: 8px; }
+.msg.you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 12%, #fff); border-bottom-right-radius: 4px; }
+.msg.bot { align-self: flex-start; background: #f1f3f5; border-bottom-left-radius: 4px; }
+.msg .source { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: normal; }
+#choices { margin-top: 12px; }
+#choices button { border-color: var(--accent); color: var(--accent); background: #fff; }
+.ask { display: flex; gap: 8px; margin-top: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions .primary { flex: 1 1 auto; }
+.how { margin: 16px 0 0; padding: 12px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.how strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Sales chat assistant</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Ask about classes, prices and dates. Answers come only from the class list. It asks three short questions, then offers a checkout link or a call. Anything it can't answer goes to a person.</p>
+
+  <section class="card" aria-labelledby="chat-h">
+    <h2 id="chat-h">Chat with us</h2>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="chips" id="choices" aria-label="Quick replies"></div>
+    <div class="ask">
+      <input id="message" placeholder="Type a message" aria-label="Your message" autocomplete="off">
+      <button type="button" id="send" class="primary">Send</button>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="primary" data-demo>Run the example</button>
+      <button type="button" id="restart">Start over</button>
+    </div>
+    <div class="chips" id="suggest" aria-label="Example messages"><span class="label">Try:</span></div>
+    <p class="how"><strong>How this sample answers:</strong> plain rules match your message to the class list, and the replies are filled in from it. The live version uses an AI model (<span data-bind="model"></span>) to word the replies, still only from the class list. A question it can't answer goes to a person, never a guess.</p>
+  </section>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own class list, calendar and payments.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAY_PLURAL = { Sun: 'Sundays', Mon: 'Mondays', Tue: 'Tuesdays', Wed: 'Wednesdays', Thu: 'Thursdays', Fri: 'Fridays', Sat: 'Saturdays' };
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAY_MS = 86400000;
+  const HOUR_MS = 3600000;
+  const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
+  const INTENTS = [
+    { id: 'classes', words: ['classes', 'class list', 'what do you offer', 'what do you have', 'courses', 'workshops', 'options'] },
+    { id: 'price', words: ['price', 'prices', 'cost', 'costs', 'how much', 'fee', 'fees'] },
+    { id: 'dates', words: ['when', 'dates', 'schedule', 'times', 'what time', 'what days', 'available', 'availability', 'next class', 'upcoming'] },
+    { id: 'duration', words: ['how long', 'duration', 'length'] },
+    { id: 'includes', words: ['include', 'includes', 'included', 'clay', 'firing', 'fired', 'apron', 'bring', 'wear', 'take home', 'keep'] },
+    { id: 'age', words: ['age', 'ages', 'kids', 'children', 'child', 'teen', 'teenager', 'how old'] },
+    { id: 'cancel', words: ['cancel', 'cancellation', 'refund', 'reschedule', 'move my', 'change my booking'] },
+    { id: 'gift', words: ['gift card', 'gift cards', 'gift', 'voucher', 'present'] },
+  ];
+  const BOOK_WORDS = ['book', 'booking', 'sign up', 'sign me up', 'reserve', 'join', 'spot', 'spots', 'seat', 'seats', 'register', 'enrol', 'enroll', 'want to come', 'like to come', 'interested', 'buy'];
+  const ACTIVE = ['ask_class', 'ask_people', 'ask_week', 'offer', 'private'];
+
+  // Drop control and text-direction characters so pasted text can't garble anything.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  const tokens = (s) => s.toLowerCase().match(/[a-z0-9]+/g) || [];
+  const hasPhrase = (toks, phrase) => {
+    const p = tokens(phrase);
+    for (let i = 0; i + p.length <= toks.length; i++) if (p.every((w, j) => toks[i + j] === w)) return true;
+    return false;
+  };
+  const isQuestion = (t) => /\?\s*$/.test(t) || /^(who|what|where|when|why|how|do|does|is|are|can|could|will|would|should|have|has)\b/i.test(t);
+
+  // Times are wall-clock strings 'YYYY-MM-DDTHH:MM' in the business's time zone; maths on them is done as UTC.
+  const ms = (w) => Date.parse(w.slice(0, 16) + ':00Z');
+  const wall = (t) => new Date(t).toISOString().slice(0, 16);
+  const t12 = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const fmtWhen = (w) => { const d = new Date(ms(w)); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${t12(w.slice(11, 16))}`; };
+  const money = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const hours = (h) => (h === 1 ? '1 hour' : `${h} hours`);
+
+  const classById = (id, cfg = CFG) => cfg.sampleData.classes.find((c) => c.id === id) || null;
+
+  /** The class a message names, by keyword (longer phrases count more). Null if none or a tie. */
+  function findClass(text, cfg = CFG) {
+    const toks = tokens(text);
+    const scored = cfg.sampleData.classes.map((c) => ({
+      id: c.id,
+      score: c.keywords.filter((k) => hasPhrase(toks, k)).reduce((a, k) => a + tokens(k).length, 0) + (hasPhrase(toks, c.name) ? 5 : 0),
+    })).sort((a, b) => b.score - a.score);
+    if (!scored[0].score || (scored[1] && scored[1].score === scored[0].score)) return null;
+    return scored[0].id;
+  }
+
+  /** Group size in a message. Loose: a bare number counts (when we just asked how many). */
+  function parsePeople(text, loose = false) {
+    const t = ' ' + text.toLowerCase().replace(/[^a-z0-9$:]+/g, ' ') + ' ';
+    const num = (w) => (/^\d+$/.test(w) ? Number(w) : WORD_NUM[w]);
+    const N = '(\\d{1,3}|' + Object.keys(WORD_NUM).join('|') + ')';
+    if (/ (just me|only me|myself|me alone|by myself|solo|one person) /.test(t)) return 1;
+    let m = t.match(new RegExp(' ' + N + ' (people|persons|person|of us|adults|guests|students|ppl|friends) '));
+    if (m) return num(m[1]);
+    m = t.match(new RegExp(' (for|party of|group of|make it|actually|change it to|now) ' + N + ' (?!hours?|hrs?|pm|am|minutes?|mins?|gift|weeks?)'));
+    if (m) return num(m[2]);
+    if (/ (me and (my|a) \w+|the two of us|both of us|a pair|a couple) /.test(t)) return 2;
+    if (loose) {
+      const all = t.match(new RegExp(' ' + N + ' ', 'g')) || [];
+      if (all.length === 1) return num(all[0].trim());
+    }
+    return null;
+  }
+
+  /** 0 = this week, 1 = next week, 2 = the week after. */
+  function parseWeek(text) {
+    const t = text.toLowerCase();
+    if (/week after|in (two|2) weeks/.test(t)) return 2;
+    if (/next week/.test(t)) return 1;
+    if (/this week/.test(t)) return 0;
+    return null;
+  }
+
+  const weekStart = (now) => { const d = new Date(ms(now)); return ms(now.slice(0, 10) + 'T00:00') - ((d.getUTCDay() + 6) % 7) * DAY_MS; };
+  function weekOptions(now) {
+    const names = ['This week', 'Next week', 'The week after'];
+    return names.map((n, i) => {
+      const a = new Date(weekStart(now) + i * 7 * DAY_MS);
+      const b = new Date(a.getTime() + 6 * DAY_MS);
+      const range = a.getUTCMonth() === b.getUTCMonth()
+        ? `${a.getUTCDate()}–${b.getUTCDate()} ${MONTHS[a.getUTCMonth()]}`
+        : `${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]}–${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`;
+      return { id: 'week:' + i, label: `${n} (${range})`, name: n.toLowerCase() };
+    });
+  }
+
+  /** Sessions of one class in one week, from now plus the booking notice. */
+  function sessionsInWeek(classId, week, now, cfg = CFG) {
+    const c = classById(classId, cfg);
+    const out = [];
+    const from = ms(now) + cfg.booking.minNoticeHours * HOUR_MS;
+    for (let d = 0; d < 7; d++) {
+      const day = weekStart(now) + (week * 7 + d) * DAY_MS;
+      const dow = DAYS[new Date(day).getUTCDay()];
+      for (const s of c.schedule.filter((x) => x.day === dow)) {
+        const start = wall(day).slice(0, 10) + 'T' + s.time;
+        if (ms(start) >= from) out.push({ start, seatsLeft: Math.max(0, c.capacity - s.seatsTaken) });
+      }
+    }
+    return out;
+  }
+
+  /** The next n open call slots in the sample calendar. */
+  function callSlots(now, n = 3, cfg = CFG) {
+    const c = cfg.calls;
+    const from = ms(now) + c.minNoticeHours * HOUR_MS;
+    const out = [];
+    for (let d = 0; d < 28 && out.length < n; d++) {
+      const day = ms(now.slice(0, 10) + 'T00:00') + d * DAY_MS;
+      const dow = DAYS[new Date(day).getUTCDay()];
+      for (const time of c.times[dow] || []) {
+        const start = wall(day).slice(0, 10) + 'T' + time;
+        if (ms(start) < from || c.booked.includes(dow + ' ' + time)) continue;
+        if (out.length < n) out.push(start);
+      }
+    }
+    return out;
+  }
+
+  /** Price for a group, with the math written out. */
+  function priceFor(cls, people, cfg = CFG) {
+    const g = cfg.pricing.groupDiscount;
+    const subtotal = cls.price * people;
+    const percent = people >= g.fromPeople ? g.percent : 0;
+    const discount = Math.round(subtotal * percent) / 100;
+    const total = Math.round((subtotal - discount) * 100) / 100;
+    const lines = [`${people} × ${money(cls.price)} = ${money(subtotal)}`];
+    if (percent) lines.push(`Group discount (${g.fromPeople} or more): ${percent}% off, −${money(discount)}`, `Total: ${money(total)}`);
+    return { people, unit: cls.price, subtotal, percent, discount, total, lines };
+  }
+
+  // A short code for the sample checkout link (the live build gets the real link from Stripe).
+  function linkCode(s) {
+    let h = 2166136261;
+    for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    return (h.toString(36).toUpperCase() + 'K7Q2ZX').slice(0, 6);
+  }
+
+  const scheduleText = (c) => listWords(c.schedule.map((s) => `${DAY_PLURAL[s.day]} at ${t12(s.time)}`));
+
+  /** Catalog answers. Each one only fills in facts from config. */
+  function answerIntent(id, cls, st, now, cfg) {
+    const all = cfg.sampleData.classes;
+    const P = cfg.sampleData.policies;
+    switch (id) {
+      case 'classes':
+        return ['We have ' + all.length + ' classes:', ...all.map((c) => `• ${c.name}: ${money(c.price)} a person, ${hours(c.hours)}`)].join('\n');
+      case 'price':
+        if (!cls) return ['Prices per person:', ...all.map((c) => `• ${c.name}: ${money(c.price)}`), `Groups of ${cfg.pricing.groupDiscount.fromPeople} or more get ${cfg.pricing.groupDiscount.percent}% off.`].join('\n');
+        return [`${cls.name} is ${money(cls.price)} a person.`, ...(st.people && st.people <= cls.capacity ? priceFor(cls, st.people, cfg).lines : [])].join('\n');
+      case 'dates': {
+        if (!cls) return ['When each class runs:', ...all.map((c) => `• ${c.name}: ${scheduleText(c)}`)].join('\n');
+        const next = [0, 1, 2].flatMap((w) => sessionsInWeek(cls.id, w, now, cfg)).filter((s) => s.seatsLeft > 0).slice(0, 3);
+        return [`${cls.name} runs ${scheduleText(cls)}.`, next.length ? 'Next sessions: ' + next.map((s) => `${fmtWhen(s.start)} (${s.seatsLeft} seats left)`).join('; ') + '.' : ''].filter(Boolean).join('\n');
+      }
+      case 'duration':
+        return cls ? `${cls.name} takes ${hours(cls.hours)}.` : all.map((c) => `• ${c.name}: ${hours(c.hours)}`).join('\n');
+      case 'includes':
+        return (cls ? `${cls.name} includes ${cls.includes}.` : all.map((c) => `• ${c.name}: ${c.includes}`).join('\n')) + '\n' + P.wear;
+      case 'age': return P.age;
+      case 'cancel': return P.cancel;
+      case 'gift': {
+        const g = cfg.sampleData.giftCards;
+        return `Gift cards come in ${listWords(g.amounts.map(money))}. ${g.text}`;
+      }
+    }
+    return '';
+  }
+
+  function initialState() {
+    return { step: 'idle', classId: null, people: null, week: null, callAt: null, misses: 0, choices: [] };
+  }
+
+  /**
+   * One chat turn. state: what the chat knows so far (null to start). now: 'YYYY-MM-DDTHH:MM'.
+   * Returns { ok, state, replies: [{text, from}], choices: [{id,label}], outbox: [...], needsModel, action }
+   * or { ok: false, error } for an empty or too-long message.
+   */
+  function reply(prevState, message, now, cfg = CFG) {
+    const text = clean(message);
+    if (!text) return { ok: false, error: 'Type a message first, or tap one of the examples.' };
+    if (text.length > cfg.chat.maxChars) {
+      return { ok: false, error: `That message is too long (${text.length.toLocaleString('en-US')} characters). Keep it under ${cfg.chat.maxChars}.` };
+    }
+    const st = { ...initialState(), ...(prevState || {}) };
+    const out = { ok: true, state: st, replies: [], choices: [], outbox: [], needsModel: false, action: 'reply' };
+    const say = (t, from = 'rule') => out.replies.push({ text: t, from });
+    const lower = text.toLowerCase();
+    const toks = tokens(text);
+    const cls = () => classById(st.classId, cfg);
+    const weekName = () => (st.week == null ? '' : weekOptions(now)[st.week].label);
+    const finish = () => { st.choices = out.choices; return out; };
+
+    function handoff(reason) {
+      out.action = 'handoff';
+      out.needsModel = false;
+      out.replies = out.replies.filter((r) => r.from !== 'catalog');
+      say(`${reason} I've passed this to the team at ${cfg.business.name}, and ${cfg.chat.team} will reply here.`, 'handoff');
+      out.outbox.push({
+        kind: 'handoff', label: `Note that would be sent to the team at ${cfg.business.name}`,
+        fields: [['Reason', reason], ['Visitor wrote', text], ['Class', cls() ? cls().name : 'not chosen yet'],
+          ['People', st.people == null ? 'not given' : String(st.people)], ['Week', weekName() || 'not chosen yet']],
+      });
+      st.step = 'idle';
+      st.misses = 0;
+      return finish();
+    }
+
+    function checkout(start) {
+      const c = cls();
+      const p = priceFor(c, st.people, cfg);
+      const link = cfg.chat.payLinkBase + linkCode([c.id, start, st.people].join('|'));
+      say(`Here's your checkout link for ${c.name} on ${fmtWhen(start)}: ${link}\n${p.lines.join('\n')}\nYour seats are booked once the payment goes through.`);
+      out.outbox.push({
+        kind: 'checkout', label: 'Checkout link that would be sent in the chat (Stripe)', link, total: p.total, amountCents: Math.round(p.total * 100),
+        item: `${c.name} × ${st.people}, ${fmtWhen(start)}`, start,
+        fields: [['Class', c.name], ['Session', fmtWhen(start)], ['People', String(st.people)], ['Price', p.lines.join('\n')], ['Link', link]],
+      });
+      out.action = 'checkout';
+      st.step = 'done';
+      return finish();
+    }
+
+    function offerCalls() {
+      const slots = callSlots(now, 3, cfg);
+      st.step = 'pick_call';
+      say(`These ${cfg.calls.minutes}-minute video call times are open:`);
+      out.choices = slots.map((s) => ({ id: 'callslot:' + s, label: fmtWhen(s) }));
+      return finish();
+    }
+
+    // Ask the next qualifying question, or make the offer.
+    function advance() {
+      const c = cls();
+      if (!c) {
+        st.step = 'ask_class';
+        say('Which class would you like?');
+        out.choices = cfg.sampleData.classes.map((x) => ({ id: 'class:' + x.id, label: x.name }));
+        return finish();
+      }
+      if (st.people == null) {
+        st.step = 'ask_people';
+        say(`How many people are coming to ${c.name}?`);
+        out.choices = [1, 2, 4, 6].map((n) => ({ id: 'people:' + n, label: n === 1 ? 'Just me' : `${n} people` }));
+        return finish();
+      }
+      if (st.people < 1) {
+        st.people = null;
+        say('It needs at least one person.');
+        return advance();
+      }
+      const pg = cfg.sampleData.privateGroup;
+      if (st.people > pg.maxPeople) return handoff(`A group of ${st.people} is more than one session can hold.`);
+      if (st.people > c.capacity) {
+        st.step = 'private';
+        say(`${c.name} takes up to ${c.capacity} people per session. For ${st.people} people we run a private group session: ${money(pg.pricePerPerson)} a person, up to ${pg.maxPeople} people, on a date we set with you.`);
+        out.choices = [{ id: 'private', label: 'Ask about a private group' }, { id: 'call', label: `Book a ${cfg.calls.minutes}-minute call` }];
+        return finish();
+      }
+      const weeks = weekOptions(now);
+      if (st.week == null) {
+        st.step = 'ask_week';
+        say('Which week suits you?');
+        out.choices = weeks.map(({ id, label }) => ({ id, label }));
+        return finish();
+      }
+      const all = sessionsInWeek(c.id, st.week, now, cfg);
+      const fit = all.filter((s) => s.seatsLeft >= st.people);
+      const short = all.filter((s) => s.seatsLeft < st.people).map((s) => `${fmtWhen(s.start)} has only ${s.seatsLeft} seat${s.seatsLeft === 1 ? '' : 's'} left.`);
+      if (!fit.length) {
+        const was = weeks[st.week];
+        st.week = null;
+        st.step = 'ask_week';
+        say([`${was.label.split(' (')[0]} has no ${c.name} session with ${st.people} seat${st.people === 1 ? '' : 's'} left.`, ...short, 'Which other week suits you?'].join('\n'));
+        out.choices = weeks.filter((w) => w.id !== was.id).map(({ id, label }) => ({ id, label }));
+        return finish();
+      }
+      st.step = 'offer';
+      say([`${c.name}, ${weeks[st.week].label.charAt(0).toLowerCase() + weeks[st.week].label.slice(1)}:`, ...priceFor(c, st.people, cfg).lines, ...short,
+        'Pick a session for your checkout link, or book a call with us.'].join('\n'));
+      out.choices = [...fit.slice(0, 3).map((s) => ({ id: 'session:' + s.start, label: `${fmtWhen(s.start)} (${s.seatsLeft} seats left)` })),
+        { id: 'call', label: `Book a ${cfg.calls.minutes}-minute call` }];
+      return finish();
+    }
+
+    // 1. Asked for a person.
+    if (cfg.personWords.some((p) => hasPhrase(toks, p))) return handoff('You asked for a person.');
+    // 2. Start over.
+    if (/^(start over|restart|start again|new booking|book another)\b/.test(lower)) {
+      Object.assign(st, initialState());
+      return advance();
+    }
+
+    // 3. A tap (or typed) answer to the choices just offered.
+    const choices = st.choices || [];
+    const n = /^\d{1,2}$/.test(text) && st.step !== 'ask_people' ? Number(text) : 0;
+    const picked = choices[n - 1] || choices.find((c) => c.label.toLowerCase() === lower || c.label.split(' (')[0].toLowerCase() === lower);
+    if (picked) {
+      const [kind, val] = [picked.id.split(':')[0], picked.id.slice(picked.id.indexOf(':') + 1)];
+      st.misses = 0;
+      if (kind === 'session') return checkout(val);
+      if (kind === 'call') return offerCalls();
+      if (kind === 'callslot') { st.callAt = val; st.step = 'ask_email'; say(`${fmtWhen(val)} it is. What email should the invite go to?`); return finish(); }
+      if (kind === 'private') {
+        const c = cls();
+        return handoff(`Private group: ${st.people} people for ${c ? c.name : 'a class'}.`);
+      }
+      if (kind === 'gift') return giftCheckout(Number(val));
+      if (kind === 'restart') { Object.assign(st, initialState()); return advance(); }
+      if (kind === 'class') st.classId = val;
+      if (kind === 'people') st.people = Number(val);
+      if (kind === 'week') st.week = Number(val);
+      return advance();
+    }
+
+    function giftCheckout(amount) {
+      const link = cfg.chat.payLinkBase + linkCode('gift|' + amount);
+      say(`Here's the checkout link for a ${money(amount)} gift card: ${link}\nThe code is emailed right after payment.`);
+      out.outbox.push({
+        kind: 'checkout', label: 'Checkout link that would be sent in the chat (Stripe)', link, total: amount, amountCents: amount * 100,
+        item: `Gift card ${money(amount)}`, fields: [['Item', `Gift card, ${money(amount)}`], ['Link', link]],
+      });
+      out.action = 'checkout';
+      return finish();
+    }
+
+    // 4. Waiting for an email for the call invite.
+    if (st.step === 'ask_email' && /@/.test(text)) {
+      const email = text.toLowerCase();
+      if (email.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email) || !/\.[a-z]{2,}$/.test(email)) {
+        say("That email address doesn't look right. It should look like name@example.com.");
+        return finish();
+      }
+      const c = cls();
+      const end = wall(ms(st.callAt) + cfg.calls.minutes * 60000);
+      say(`You're booked for a ${cfg.calls.minutes}-minute video call on ${fmtWhen(st.callAt)}. The invite goes to ${email}.`);
+      out.outbox.push({
+        kind: 'booking', label: 'Call booking that would be created in Google Calendar', start: st.callAt, end, email,
+        title: `Video call: ${c ? c.name : 'classes'}${st.people ? ' for ' + st.people : ''}`,
+        fields: [['Title', `Video call: ${c ? c.name : 'classes'}${st.people ? ' for ' + st.people : ''}`], ['When', `${fmtWhen(st.callAt)} (${cfg.calls.minutes} minutes)`],
+          ['Invite', email], ['Notes', [c ? c.name : '', st.people ? st.people + ' people' : '', weekName()].filter(Boolean).join(' · ') || 'General questions']],
+      });
+      out.action = 'booking';
+      st.step = 'done';
+      return finish();
+    }
+
+    // 5. Facts in the message: class, group size, week.
+    const before = JSON.stringify([st.classId, st.people, st.week]);
+    const foundClass = findClass(text, cfg);
+    const foundPeople = parsePeople(text, st.step === 'ask_people');
+    const foundWeek = parseWeek(text);
+    if (foundClass) st.classId = foundClass;
+    if (foundPeople != null) st.people = foundPeople;
+    if (foundWeek != null) st.week = foundWeek;
+    const changed = JSON.stringify([st.classId, st.people, st.week]) !== before;
+
+    // 6. Questions the catalog answers.
+    const intents = INTENTS.filter((i) => i.words.some((w) => hasPhrase(toks, w))).map((i) => i.id);
+    for (const id of intents) say(answerIntent(id, cls(), st, now, cfg), 'catalog');
+    if (intents.includes('gift')) {
+      const amt = (text.match(/\$\s?(\d{1,5})/) || [])[1];
+      const g = cfg.sampleData.giftCards;
+      if (amt && g.amounts.includes(Number(amt))) return giftCheckout(Number(amt));
+      if (!amt) out.choices = g.amounts.map((a) => ({ id: 'gift:' + a, label: `${money(a)} gift card` }));
+    }
+    // A class named in a question with nothing else asked: describe it.
+    if (foundClass && !intents.length && isQuestion(text)) {
+      const c = cls();
+      say(`${c.name}: ${money(c.price)} a person, ${hours(c.hours)}, up to ${c.capacity} people. It runs ${scheduleText(c)}.`, 'catalog');
+    }
+    out.needsModel = out.replies.some((r) => r.from === 'catalog');
+
+    const booking = BOOK_WORDS.some((w) => hasPhrase(toks, w));
+    if (changed || booking || (ACTIVE.includes(st.step) && st.step !== 'offer' && out.replies.length)) {
+      st.misses = 0;
+      if (st.step === 'offer' && !changed && out.replies.length) { out.choices = choices; return finish(); }
+      if (out.choices.length && !changed && !booking) return finish();
+      return advance();
+    }
+    if (out.replies.length) {
+      if (!out.choices.length && st.step === 'offer') out.choices = choices;
+      return finish();
+    }
+
+    // 7. Small talk.
+    if (/^(hi|hello|hey|good (morning|afternoon|evening))\b[\s!.]*$/.test(lower)) {
+      say(`Hi! Ask me about classes, prices or dates at ${cfg.business.name}, or say you'd like to book.`);
+      return finish();
+    }
+    if (/^(thanks|thank you|cheers|ok thanks|great,? thanks)\b/.test(lower)) {
+      say("You're welcome! Anything else, just ask.");
+      return finish();
+    }
+
+    // 8. Nothing understood.
+    const waiting = ['ask_class', 'ask_people', 'ask_week', 'ask_email'].includes(st.step);
+    if (waiting && !isQuestion(text)) {
+      st.misses += 1;
+      if (st.misses >= 2) return handoff("I couldn't follow that.");
+      const hint = { ask_class: 'Tap a class, or type its name.', ask_people: 'How many people are coming? Type a number, like 2.', ask_week: 'Which week? This week, next week or the week after.', ask_email: 'What email should the invite go to?' }[st.step];
+      say(`Sorry, I didn't catch that. ${hint}`);
+      out.choices = choices;
+      return finish();
+    }
+    return handoff("I don't have an answer to that in our class list.");
+  }
+
+  window.Sample = { reply, initialState, findClass, parsePeople, parseWeek, weekOptions, sessionsInWeek, callSlots, priceFor, fmtWhen };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const nowWall = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Sales chat · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  const model = CFG.tools.find((t) => /claude|gpt|gemini|model|ai/i.test(t)) || 'an AI model';
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = model;
+
+  let state = null;
+  const chat = $('#chat');
+  const add = (cls, ...kids) => {
+    const m = h('div', { className: 'msg ' + cls }, ...kids);
+    chat.append(m);
+    while (chat.children.length > 40) chat.firstElementChild.remove();
+    return m;
+  };
+  const outboxEl = (o) => h('div', { className: 'outbox' },
+    h('span', { className: 'tag', textContent: o.label }),
+    h('dl', {}, ...o.fields.flatMap(([k, v]) => [h('dt', { textContent: k }), h('dd', { textContent: v })])));
+
+  function showError(msg) {
+    $('#error').textContent = msg || '';
+    $('#error').hidden = !msg;
+  }
+  function showChoices(list) {
+    $('#choices').replaceChildren(...list.map((c) => h('button', { type: 'button', textContent: c.label, onclick: () => send(c.label) })));
+  }
+
+  function greet() {
+    state = null;
+    chat.replaceChildren();
+    showError('');
+    add('bot', h('p', { textContent: `Hi! I can tell you about classes, prices and dates at ${CFG.business.name}, and help you book.` }));
+    showChoices([]);
+  }
+
+  function send(text) {
+    const r = S.reply(state, text, nowWall());
+    if (!r.ok) return showError(r.error);
+    showError('');
+    state = r.state;
+    add('you', h('p', { textContent: String(text).trim() }));
+    const kids = r.replies.map((x) => h('p', { textContent: x.text }));
+    if (r.needsModel) kids.push(h('span', { className: 'source', textContent: 'Facts from the class list. In the live build the AI model words this reply from the same facts.' }));
+    const boxes = r.outbox.map(outboxEl);
+    const msg = add('bot', ...kids, ...boxes);
+    if (boxes.length) {
+      for (const e of document.querySelectorAll('[data-result]')) e.removeAttribute('data-result');
+      boxes[boxes.length - 1].setAttribute('data-result', '');
+    }
+    showChoices(r.choices);
+    $('#message').value = '';
+    msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return r;
+  }
+
+  $('#send').addEventListener('click', () => send($('#message').value));
+  $('#message').addEventListener('keydown', (e) => { if (e.key === 'Enter') send($('#message').value); });
+  $('#restart').addEventListener('click', greet);
+  $('[data-demo]').addEventListener('click', () => {
+    greet();
+    for (const m of ['How much is the beginner wheel class?', '2 of us', 'Next week', '1']) send(m);
+    const res = document.querySelector('[data-result]');
+    if (res) res.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('#suggest').append(...['What classes do you have?', 'How much is the wheel class for 2?', 'Do you sell gift cards?', 'Is there parking nearby?']
+    .map((q) => h('button', { type: 'button', textContent: q, onclick: () => send(q) })));
+  greet();
+})();
+</script>
+</body>
+</html>

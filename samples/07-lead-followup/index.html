@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Brightwater Solar Installs", sender: "Maya" },
+  colors: { accent: "#be185d" },
+  tools: ["n8n", "HubSpot", "Gmail", "Twilio"],
+  timeZone: "America/Denver",                    // all times are the business's own clock
+  quietHours: { start: "20:00", end: "08:00" },  // nothing goes out between these; it waits until the end time
+  minGapHours: 20,                               // the live workflow never sends two touches closer than this
+  interests: ["Rooftop solar", "Battery storage", "Solar and battery", "EV charger"],
+  optOutLine: "Reply STOP to opt out.",
+  emailFooter: "Not interested? Reply STOP and we won't contact you again.",
+  fallbackSubject: "Your {interest} quote from {business}",   // for a WhatsApp touch that has to go by email
+  // The sequence: day 0 is when the lead came in. Placeholders: {first_name} {interest} {business} {sender}.
+  sequence: [
+    { day: 0, channel: "email", subject: "Your {interest} quote from {business}",
+      body: "Hi {first_name},\n\nThanks for asking about {interest}. I'm {sender}, and I'll look after your quote. The quickest next step is a 15-minute call about your roof and your power bills: [your booking link]\n\n{sender}, {business}" },
+    { day: 1, channel: "whatsapp",
+      body: "Hi {first_name}, {sender} from {business} here. Did my email about {interest} reach you? Ask me anything here, or pick a call time: [your booking link]" },
+    { day: 3, channel: "email", subject: "How a {interest} install goes",
+      body: "Hi {first_name},\n\nHere's how an install goes: a site visit, a written design and price, permits handled by us, then install day. Any questions, just reply to this email.\n\nPick a call time: [your booking link]\n\n{sender}" },
+    { day: 7, channel: "whatsapp",
+      body: "Hi {first_name}, checking in on your {interest} quote. Shall I hold a site-visit slot for you next week?" },
+    { day: 14, channel: "email", subject: "Shall I close your quote?",
+      body: "Hi {first_name},\n\nI haven't heard back, so I'll close your {interest} enquiry for now. If the timing suits you better later, reply to this email and I'll pick it up again.\n\n{sender}, {business}" }
+  ],
+  // What the lead has done. "stop" ends the sequence.
+  activities: [
+    { id: "none", label: "Nothing yet" },
+    { id: "opened", label: "Opened the email" },
+    { id: "clicked", label: "Clicked the link" },
+    { id: "replied", label: "Replied", stop: "The lead replied, so a person takes it from here." },
+    { id: "booked", label: "Booked a call", stop: "The lead booked a call." },
+    { id: "stop", label: "Texted STOP", stop: "The lead texted STOP.", optOut: true }
+  ],
+  sampleData: {
+    leads: {
+      dana: { label: "Dana (WhatsApp opt-in)", name: "Dana Whitfield", email: "dana.whitfield@example.com", mobile: "(406) 555-0142", interest: "Rooftop solar", whatsapp: "yes", cameIn: { daysAgo: 2, time: "21:40" } },
+      luis: { label: "Luis (email only)", name: "Luis Romero", email: "luis.romero@example.org", mobile: "(406) 555-0167", interest: "Battery storage", whatsapp: "no", cameIn: { daysAgo: 4, time: "10:15" } },
+      priya: { label: "Priya (no email)", name: "Priya Natarajan", email: "", mobile: "+1 406 555 0119", interest: "EV charger", whatsapp: "yes", cameIn: { minutesAgo: 5 } }
+    },
+    demo: { lead: "dana", activity: "clicked" }
+  }
+};
+</script>
+<title>Lead follow-up sequence · Working sample</title>
+<style>
+:root { --accent: #be185d; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 62ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 12px; }
+label, legend { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt, legend .opt { font-weight: 400; color: var(--muted); }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input[type="radio"] { width: auto; margin: 0 6px 0 0; accent-color: var(--accent); }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.radios { display: flex; gap: 16px; }
+.radios label { display: flex; align-items: center; font-weight: 400; font-size: 15px; margin: 0; }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+button.demo { margin: 0 0 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.chips button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); color: var(--ink); font-weight: 600; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre, .note pre { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: pre-wrap; }
+.outbox .to { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.outbox .subject { margin: 0 0 6px; font-weight: 600; font-size: 15px; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.summary { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, #fff); border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff); font-weight: 600; }
+.summary.stopped { background: #f1f3f5; border-color: var(--line); }
+ol.touches { list-style: none; padding: 0; margin: 0; }
+ol.touches > li + li { margin-top: 12px; }
+.touch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.badge.scheduled { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, #fff); }
+.badge.sent { color: #2f6f3e; }
+.badge.cancelled, .badge.skipped { color: var(--muted); }
+ul.why { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Lead follow-up sequence</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A new lead gets a short run of emails and WhatsApp messages over two weeks. It stops the moment they reply, book a call or text STOP, and nothing goes out at night. Pick a lead and what they have done so far.</p>
+  <button type="button" class="primary demo" data-demo>Run the example: Dana clicked the link</button>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="lead-h">
+      <h2 id="lead-h">The lead</h2>
+      <div class="chips" id="examples">Examples:</div>
+      <form id="lead" novalidate autocomplete="off">
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input id="f-name" name="name" aria-describedby="err-name">
+          <p id="err-name" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-email">Email <span class="opt">(optional)</span></label>
+            <input id="f-email" name="email" type="email" inputmode="email" aria-describedby="err-email">
+            <p id="err-email" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-mobile">Mobile <span class="opt">(optional)</span></label>
+            <input id="f-mobile" name="mobile" type="tel" inputmode="tel" aria-describedby="err-mobile">
+            <p id="err-mobile" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-interest">Interested in</label>
+            <select id="f-interest" name="interest" aria-describedby="err-interest"></select>
+            <p id="err-interest" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-createdAt">Came in</label>
+            <input id="f-createdAt" name="createdAt" type="datetime-local" aria-describedby="err-createdAt">
+            <p id="err-createdAt" class="field-error" hidden></p>
+          </div>
+        </div>
+        <fieldset class="field">
+          <legend>OK to message on WhatsApp?</legend>
+          <div class="radios">
+            <label><input type="radio" name="whatsapp" value="yes">Yes</label>
+            <label><input type="radio" name="whatsapp" value="no" checked>No</label>
+          </div>
+        </fieldset>
+
+        <h2 id="act-h" style="margin-top:8px">What the lead has done so far</h2>
+        <div class="chips" id="activities" role="group" aria-labelledby="act-h"></div>
+        <button type="submit" id="plan" class="primary">Plan the follow-ups</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">The follow-up plan</h2>
+      <p id="res-empty" class="muted">Pick a lead and plan the follow-ups to see every message, when it would go out, and the note for the CRM.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <p class="muted" id="as-of"></p>
+        <div id="summary" class="summary" data-result hidden></div>
+        <ol id="touches" class="touches"></ol>
+        <div id="crm-note" class="outbox"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run this sequence on your own leads, inbox and WhatsApp number.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const LIMITS = { name: 100, email: 254, mobile: 30 };
+
+  // Times are wall-clock strings "YYYY-MM-DDTHH:MM" on the business's own clock.
+  const WALL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+  const toMin = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0) / 60000;
+  const fromMin = (m) => new Date(m * 60000).toISOString().slice(0, 16);
+  const addDays = (s, n) => fromMin(toMin(s) + n * 1440);
+  const hhmm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  /** The time now on the business's clock, as "YYYY-MM-DDTHH:MM". */
+  const nowIn = (timeZone, d = new Date()) => d.toLocaleString('sv-SE', { timeZone, hourCycle: 'h23' }).slice(0, 16).replace(' ', 'T');
+
+  function fmtTime(s) {
+    let h = +s.slice(11, 13);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${s.slice(14, 16)} ${ap}`;
+  }
+  const fmtDay = (s) => { const d = new Date(toMin(s.slice(0, 10) + 'T00:00') * 60000); return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const fmtWhen = (s) => `${fmtDay(s)}, ${fmtTime(s)}`;
+
+  /** Move a time out of quiet hours to the next allowed minute. */
+  function outOfQuiet(at, q = CFG.quietHours) {
+    const m = hhmm(at.slice(11)), s = hhmm(q.start), e = hhmm(q.end);
+    const day = at.slice(0, 10);
+    if (s > e) {
+      if (m >= s) return { at: addDays(day + 'T' + q.end, 1), moved: true };
+      if (m < e) return { at: day + 'T' + q.end, moved: true };
+    } else if (s < e && m >= s && m < e) return { at: day + 'T' + q.end, moved: true };
+    return { at, moved: false };
+  }
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max}.`;
+  const emailOk = (e) => e.length <= LIMITS.email && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e) && /\.[^\s@.]{2,}$/.test(e);
+  function normalizePhone(raw) {
+    if (raw.length > LIMITS.mobile || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const showPhone = (e164) => `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+  const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+  const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+
+  /** Check a lead typed into the form. Returns { ok, errors: {field: message}, lead }. */
+  function validateLead(input, now, cfg = CFG) {
+    const v = {};
+    for (const k of ['name', 'email', 'mobile', 'interest', 'whatsapp', 'createdAt']) v[k] = clean(input[k]);
+    const errors = {};
+    if (!v.name) errors.name = 'Enter a name.';
+    else if (v.name.length > LIMITS.name) errors.name = tooLong('Name', v.name.length, LIMITS.name);
+    if (v.email && !emailOk(v.email)) errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    let mobile = '';
+    if (v.mobile) {
+      mobile = normalizePhone(v.mobile);
+      if (!mobile) errors.mobile = "That mobile number doesn't look right. Use 10 digits, like (406) 555-0142.";
+    }
+    if (!cfg.interests.includes(v.interest)) errors.interest = 'Choose what they are interested in.';
+    const whatsapp = v.whatsapp === 'yes' ? 'yes' : 'no';
+    if (!v.email && !errors.mobile && !(mobile && whatsapp === 'yes')) {
+      errors.email = 'Give an email, or a mobile number with WhatsApp opt-in, so there is a way to follow up.';
+    }
+    const createdAt = v.createdAt ? v.createdAt.slice(0, 16) : now;
+    if (!WALL.test(createdAt) || Number.isNaN(toMin(createdAt))) errors.createdAt = "That time can't be read. Pick a date and time.";
+    else if (toMin(createdAt) > toMin(now)) errors.createdAt = 'That time is in the future. A lead can only come in up to now.';
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, lead: ok ? { name: v.name, email: v.email.toLowerCase(), mobile, interest: v.interest, whatsapp, createdAt } : null };
+  }
+
+  /** Which channels can reach this lead, and why not. Works on CRM data too, which may be messy. */
+  function reach(lead) {
+    const email = clean(lead.email).toLowerCase();
+    const mail = !email ? { ok: false, reason: 'No email address' }
+      : emailOk(email) ? { ok: true, to: email }
+      : { ok: false, reason: `The email address "${clip(email, 40)}" doesn't look right` };
+    const optIn = lead.whatsapp === 'yes' || lead.whatsapp === true;
+    const raw = clean(lead.mobile);
+    const mob = raw ? normalizePhone(raw) : null;
+    const wa = !optIn ? { ok: false, reason: 'No WhatsApp opt-in' }
+      : !raw ? { ok: false, reason: 'Opted in to WhatsApp, but there is no mobile number' }
+      : !mob ? { ok: false, reason: `The mobile number "${clip(raw, 30)}" doesn't look right` }
+      : { ok: true, to: 'whatsapp:' + mob, display: showPhone(mob) };
+    return { email: mail, whatsapp: wa };
+  }
+
+  /**
+   * The whole follow-up plan for one lead.
+   * activity: { type: 'none'|'opened'|'clicked'|'replied'|'booked'|'stop', at }  (at defaults to now)
+   * sent (optional, from the CRM): { lastTouch, lastTouchAt }. Without it, touches due before the activity count as sent.
+   */
+  function planSequence(lead, activity, now, cfg = CFG, sent = null) {
+    const act = cfg.activities.find((a) => a.id === (activity && activity.type)) || cfg.activities[0];
+    const at = (activity && activity.at) || now;
+    const r = reach(lead);
+    const first = clean(lead.name).split(/\s+/)[0] || 'there';
+    const vars = { first_name: first, interest: lowerFirst(clean(lead.interest)), business: cfg.business.name, sender: cfg.business.sender };
+
+    const touches = cfg.sequence.map((t, i) => {
+      const planned = addDays(lead.createdAt, t.day);
+      const q = outOfQuiet(planned, cfg.quietHours);
+      const touch = { n: i + 1, day: t.day, want: t.channel, planned, sendAt: q.at, quietMoved: q.moved, channel: null, to: '', reason: '' };
+      if (t.channel === 'whatsapp' && r.whatsapp.ok) Object.assign(touch, { channel: 'whatsapp', to: r.whatsapp.to, display: r.whatsapp.display });
+      else if (t.channel === 'whatsapp' && r.email.ok) Object.assign(touch, { channel: 'email', to: r.email.to, reason: `${r.whatsapp.reason}, so this one goes by email.` });
+      else if (t.channel === 'whatsapp') touch.reason = `${r.whatsapp.reason}. ${r.email.reason}. Nothing can be sent.`;
+      else if (r.email.ok) Object.assign(touch, { channel: 'email', to: r.email.to });
+      else touch.reason = `${r.email.reason}, so no email touches.`;
+      if (touch.channel === 'whatsapp') touch.body = fill(t.body, vars) + '\n' + cfg.optOutLine;
+      else {
+        touch.subject = fill(t.subject || cfg.fallbackSubject, vars);
+        touch.body = fill(t.body, vars) + '\n\n' + cfg.emailFooter;
+      }
+      return touch;
+    });
+
+    for (const t of touches) {
+      if (!t.channel) { t.status = 'skipped'; continue; }
+      const done = sent ? t.n <= (Number(sent.lastTouch) || 0) : toMin(t.sendAt) <= toMin(at);
+      t.status = done ? 'sent' : act.stop ? 'cancelled' : 'scheduled';
+    }
+
+    let clickMoved = false;
+    if (act.id === 'clicked') {
+      const t = touches.find((x) => x.status === 'scheduled');
+      const tomorrow = t && outOfQuiet(addDays(at, 1), cfg.quietHours).at;
+      if (t && toMin(tomorrow) < toMin(t.sendAt)) { t.sendAt = tomorrow; t.clickMoved = true; clickMoved = true; }
+    }
+
+    const next = touches.find((t) => t.status === 'scheduled') || null;
+    const count = (s) => touches.filter((t) => t.status === s).length;
+    const total = touches.length;
+    const name = clean(lead.name);
+    const chName = (c) => (c === 'whatsapp' ? 'WhatsApp' : 'email');
+    const low = (s) => s[0].toLowerCase() + s.slice(1);
+    let note;
+    if (!r.email.ok && !r.whatsapp.ok) {
+      note = `Follow-up sequence for ${name}: no way to reach this lead (${low(r.email.reason)}; ${low(r.whatsapp.reason)}). Nothing will be sent. Check the contact details.`;
+    } else if (act.stop) {
+      note = `Follow-up sequence stopped for ${name}: ${act.stop} (${fmtWhen(at)}). ${count('sent')} of ${total} touches sent, ${count('cancelled')} cancelled.` +
+        (act.optOut ? ' Marked opted out of email and WhatsApp.' : ' Over to a person.');
+    } else {
+      note = `Follow-up sequence for ${name}: ${count('sent')} of ${total} touches sent.` +
+        (next ? ` Next: touch ${next.n} by ${chName(next.channel)}, ${fmtWhen(next.sendAt)}.` : ' Nothing left to send; the sequence is finished.');
+      if (act.id === 'opened') note += " Opened the email: an open alone doesn't change the plan, as many mail apps open emails by themselves.";
+      if (act.id === 'clicked') note += clickMoved ? ' Clicked the link, so the next touch moved up to tomorrow.' : ' Clicked the link; the next touch is already no later than tomorrow.';
+      if (!r.whatsapp.ok) note += ` WhatsApp touches go by email (${low(r.whatsapp.reason)}).`;
+      if (!r.email.ok) note += ` No email touches (${low(r.email.reason)}).`;
+    }
+    return {
+      lead: { ...lead, name }, activity: { type: act.id, label: act.label, at }, now, reach: r,
+      stopped: !!act.stop, stopReason: act.stop || '', optOut: !!act.optOut, clickMoved,
+      touches, next, note, counts: { sent: count('sent'), scheduled: count('scheduled'), cancelled: count('cancelled'), skipped: count('skipped'), total },
+    };
+  }
+
+  /** For the live workflow: is a touch due right now? Never repeats a touch, never in quiet hours, never too soon after the last. */
+  function nextDue(lead, activity, now, sent, cfg = CFG) {
+    const plan = planSequence(lead, activity, now, cfg, sent || { lastTouch: 0 });
+    if (plan.stopped) return { due: false, stop: true, optOut: plan.optOut, reason: plan.stopReason, plan };
+    const t = plan.next;
+    if (!t) return { due: false, reason: 'Nothing left to send.', plan };
+    if (toMin(t.sendAt) > toMin(now)) return { due: false, reason: `Touch ${t.n} is not due until ${fmtWhen(t.sendAt)}.`, plan };
+    if (outOfQuiet(now, cfg.quietHours).moved) return { due: false, reason: 'Quiet hours: nothing goes out now.', plan };
+    if (sent && sent.lastTouchAt) {
+      const gap = (toMin(now) - toMin(sent.lastTouchAt)) / 60;
+      if (gap < cfg.minGapHours) return { due: false, reason: `Only ${Math.floor(gap)} hours since the last touch; it waits for ${cfg.minGapHours}.`, plan };
+    }
+    return { due: true, touch: t, plan };
+  }
+
+  window.Sample = { validateLead, reach, planSequence, nextDue, outOfQuiet, nowIn, addDays, fmtWhen, fmtTime, fmtDay };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const fmtClock = (t) => S.fmtTime('2000-01-01T' + t).replace(':00', '');
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Lead follow-up sequence · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const form = $('#lead');
+  const FIELDS = ['name', 'email', 'mobile', 'interest', 'createdAt'];
+  const now = () => S.nowIn(CFG.timeZone);
+  let activity = 'none';
+
+  form.elements.interest.replaceChildren(h('option', { value: '', textContent: 'Choose' }), ...CFG.interests.map((t) => h('option', { value: t, textContent: t })));
+  form.elements.createdAt.value = now();
+
+  const examples = CFG.sampleData.leads;
+  $('#examples').append(
+    ...Object.entries(examples).map(([id, ex]) => h('button', { type: 'button', dataset: { lead: id }, textContent: ex.label })),
+    h('button', { type: 'button', dataset: { lead: 'new' }, textContent: 'New lead' }));
+  $('#activities').replaceChildren(...CFG.activities.map((a) => h('button', { type: 'button', dataset: { activity: a.id }, textContent: a.label })));
+  const markActivity = () => document.querySelectorAll('[data-activity]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.activity === activity)));
+  markActivity();
+
+  function cameIn(c) {
+    const n = now();
+    if (c.minutesAgo != null) return S.addDays(n, -c.minutesAgo / 1440);
+    return S.addDays(n.slice(0, 10) + 'T' + c.time, -c.daysAgo);
+  }
+  function fillLead(id) {
+    const ex = examples[id] || { name: '', email: '', mobile: '', interest: '', whatsapp: 'no', cameIn: { minutesAgo: 0 } };
+    form.elements.name.value = ex.name;
+    form.elements.email.value = ex.email;
+    form.elements.mobile.value = ex.mobile;
+    form.elements.interest.value = ex.interest;
+    form.elements.createdAt.value = cameIn(ex.cameIn);
+    for (const r of form.querySelectorAll('input[name="whatsapp"]')) r.checked = r.value === ex.whatsapp;
+    showErrors({});
+    $('#form-error').hidden = true;
+  }
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      const msg = errors[f];
+      form.elements[f].setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+  }
+  function hideResults() {
+    $('#results').hidden = true;
+    $('#summary').hidden = true;
+    $('#res-empty').hidden = false;
+  }
+
+  const chLabel = (c) => (c === 'whatsapp' ? 'WhatsApp message' : 'Email');
+  const quietText = `quiet hours (${fmtClock(CFG.quietHours.start)} to ${fmtClock(CFG.quietHours.end)})`;
+
+  function touchItem(t) {
+    const head = h('div', { className: 'touch-head' },
+      h('h3', { textContent: `Touch ${t.n} · day ${t.day}` }),
+      h('span', { className: 'badge ' + t.status, textContent: { sent: 'Sent', scheduled: 'Planned', cancelled: 'Cancelled', skipped: 'Not sent' }[t.status] }));
+    const why = [];
+    if (t.reason) why.push(t.reason);
+    if (t.quietMoved && !t.clickMoved && t.status !== 'skipped') why.push(`Due ${S.fmtWhen(t.planned)}, which is in ${quietText}, so it waits until ${S.fmtTime(t.sendAt)}.`);
+    if (t.clickMoved) why.push('Moved up to tomorrow because the lead clicked the link.');
+    const whyList = why.length ? h('ul', { className: 'why' }, ...why.map((w) => h('li', { textContent: w }))) : null;
+    const to = t.channel === 'whatsapp' ? `+1 ${t.display}` : t.to;
+    let box;
+    if (t.status === 'scheduled') {
+      box = h('div', { className: 'outbox' },
+        h('span', { className: 'tag', textContent: `${chLabel(t.channel)} that would be sent ${S.fmtWhen(t.sendAt)}` }),
+        h('p', { className: 'to', textContent: 'To: ' + to }),
+        t.subject ? h('p', { className: 'subject', textContent: 'Subject: ' + t.subject }) : null,
+        h('pre', { textContent: t.body }), whyList);
+    } else if (t.status === 'sent') {
+      box = h('div', { className: 'note' },
+        h('span', { className: 'tag', textContent: `${chLabel(t.channel)} sent ${S.fmtWhen(t.sendAt)}` }),
+        h('p', { className: 'muted', style: 'margin:0', textContent: t.subject ? 'Subject: ' + t.subject : t.body.split('\n')[0] }), whyList);
+    } else if (t.status === 'cancelled') {
+      box = h('div', { className: 'note' },
+        h('span', { className: 'tag', textContent: `${chLabel(t.channel)} cancelled` }),
+        h('p', { style: 'margin:0', textContent: `Was planned for ${S.fmtWhen(t.sendAt)}. ${planNow.stopReason}` }));
+    } else {
+      box = h('div', { className: 'note' }, h('span', { className: 'tag', textContent: `${t.want === 'whatsapp' ? 'WhatsApp message' : 'Email'} not sent` }), whyList);
+    }
+    return h('li', { dataset: { channel: t.channel || 'none', status: t.status } }, head, box);
+  }
+
+  let planNow = null;
+  function render(p) {
+    planNow = p;
+    $('#as-of').textContent = `Plan as of ${S.fmtWhen(p.now)}, business time. What the lead has done: ${p.activity.label.toLowerCase()}.`;
+    const sum = $('#summary');
+    sum.className = 'summary' + (p.stopped || !p.next ? ' stopped' : '');
+    if (p.stopped) sum.textContent = `Stopped. ${p.stopReason} ${p.counts.cancelled} remaining ${p.counts.cancelled === 1 ? 'touch' : 'touches'} cancelled.`;
+    else if (!p.reach.email.ok && !p.reach.whatsapp.ok) sum.textContent = 'Nothing can be sent: there is no way to reach this lead.';
+    else if (p.next) sum.textContent = `Next: touch ${p.next.n} by ${p.next.channel === 'whatsapp' ? 'WhatsApp' : 'email'}, ${S.fmtWhen(p.next.sendAt)}. ${p.counts.sent} of ${p.counts.total} sent so far.`;
+    else sum.textContent = `All touches are done. The sequence is finished.`;
+    $('#touches').replaceChildren(...p.touches.map(touchItem));
+    $('#crm-note').replaceChildren(
+      h('span', { className: 'tag', textContent: `Note that would be added to the ${CFG.tools.includes('HubSpot') ? 'HubSpot' : 'CRM'} contact` }),
+      h('pre', { textContent: p.note }));
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    sum.hidden = false;
+  }
+
+  function plan(scroll) {
+    const input = Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value]));
+    input.whatsapp = form.querySelector('input[name="whatsapp"]:checked')?.value || 'no';
+    const n = now();
+    const v = S.validateLead(input, n);
+    showErrors(v.errors);
+    if (!v.ok) {
+      const k = Object.keys(v.errors).length;
+      $('#form-error').textContent = `Fix the ${k === 1 ? 'field' : k + ' fields'} marked above. Nothing was planned or sent.`;
+      $('#form-error').hidden = false;
+      hideResults();
+      return;
+    }
+    $('#form-error').hidden = true;
+    render(S.planSequence(v.lead, { type: activity, at: n }, n));
+    if (scroll && window.innerWidth < 820) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); plan(true); });
+  $('#examples').addEventListener('click', (e) => { const b = e.target.closest('[data-lead]'); if (b) { fillLead(b.dataset.lead); hideResults(); } });
+  $('#activities').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-activity]');
+    if (!b) return;
+    activity = b.dataset.activity;
+    markActivity();
+    if (!$('#results').hidden) plan(false);
+  });
+  $('[data-demo]').addEventListener('click', () => {
+    const d = CFG.sampleData.demo;
+    fillLead(d.lead);
+    activity = d.activity;
+    markActivity();
+    plan(true);
+  });
+})();
+</script>
+</body>
+</html>
