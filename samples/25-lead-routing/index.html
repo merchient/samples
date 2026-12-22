@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Clearwater Payroll Software" },
+  colors: { accent: "#86198f" },
+  tools: ["n8n", "HubSpot", "Slack"],
+  form: {
+    countries: { US: "United States", CA: "Canada", GB: "United Kingdom", IE: "Ireland", AU: "Australia", NZ: "New Zealand", DE: "Germany", FR: "France", MX: "Mexico", IN: "India" },
+    usStates: ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"],
+    sizes: ["1-10", "11-50", "51-200", "201-1000", "1000+"],
+    industries: ["Healthcare", "Construction", "Hospitality", "Retail", "Professional services", "Manufacturing", "Other"],
+    sources: ["Website form", "Webinar", "Paid search", "Partner referral", "Newsletter"],
+    interests: ["Payroll", "Time tracking", "Benefits", "HR suite"],
+    actions: [
+      { id: "demo", label: "Requested a demo" }, { id: "pricing", label: "Viewed pricing" }, { id: "webinar", label: "Attended a webinar" },
+      { id: "guide", label: "Downloaded a guide" }, { id: "newsletter", label: "Subscribed to the newsletter" }
+    ]
+  },
+  // Lifecycle stage: the first rule that matches wins. A rule can need an action, a minimum score, or both.
+  stageRules: [
+    { stage: "SQL", rule: "Asked for a demo", action: "demo" },
+    { stage: "SQL", rule: "Score 80+ and viewed pricing", minScore: 80, action: "pricing" },
+    { stage: "MQL", rule: "Score 50+", minScore: 50 },
+    { stage: "MQL", rule: "Attended a webinar", action: "webinar" },
+    { stage: "Lead", rule: "Downloaded a guide", action: "guide" },
+    { stage: "Lead", rule: "Score 20+", minScore: 20 },
+    { stage: "Subscriber", rule: "Everyone else" }
+  ],
+  hubspotStages: { Subscriber: "subscriber", Lead: "lead", MQL: "marketingqualifiedlead", SQL: "salesqualifiedlead" },
+  routeStages: ["MQL", "SQL"],     // earlier stages stay with marketing
+  // Territories: the first that matches picks the team.
+  territories: [
+    { team: "Enterprise", rule: "Company size 1000+ (any country)", sizes: ["1000+"] },
+    { team: "West", rule: "US West states", countries: ["US"], states: ["AK","AZ","CA","CO","HI","ID","MT","NV","NM","OR","UT","WA","WY"] },
+    { team: "East", rule: "Rest of the US", countries: ["US"] },
+    { team: "Canada", rule: "Canada", countries: ["CA"] },
+    { team: "International", rule: "UK, Ireland, Australia and New Zealand", countries: ["GB", "IE", "AU", "NZ"] }
+  ],
+  teams: {
+    Enterprise: [
+      { name: "Ingrid Sato", slack: "@ingrid", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false },
+      { name: "Marcus Bell", slack: "@marcus", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: true },
+      { name: "Oren Vasquez", slack: "@oren", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false }
+    ],
+    West: [
+      { name: "Talia Brooks", slack: "@talia", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false },
+      { name: "Deon Carter", slack: "@deon", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false },
+      { name: "Priya Shah", slack: "@priya", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: true },
+      { name: "Luis Moreno", slack: "@luis", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false }
+    ],
+    East: [
+      { name: "Jasmine Wu", slack: "@jasmine", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false },
+      { name: "Ben Adler", slack: "@ben", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false },
+      { name: "Rosa Diaz", slack: "@rosa", hubspotOwnerId: "", maxPerWeek: 25, outOfOffice: false }
+    ],
+    Canada: [
+      { name: "Claire Dubois", slack: "@claire", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false },
+      { name: "Owen Park", slack: "@owen", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false }
+    ],
+    International: [
+      { name: "Amara Okafor", slack: "@amara", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false },
+      { name: "Hugo Lind", slack: "@hugo", hubspotOwnerId: "", maxPerWeek: 20, outOfOffice: false }
+    ]
+  },
+  queueManager: { name: "Robin Hale", slack: "@robin", hubspotOwnerId: "" },
+  enterpriseSizes: ["1000+"],
+  personalEmailDomains: ["mail.example", "gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "aol.com", "proton.me"],
+  sampleData: {
+    // This week so far: leads each person already has, and who is next up in each team.
+    counts: { "Ingrid Sato": 18, "Oren Vasquez": 20, "Talia Brooks": 9, "Deon Carter": 25, "Priya Shah": 14, "Luis Moreno": 7, "Jasmine Wu": 12, "Ben Adler": 20, "Rosa Diaz": 8, "Claire Dubois": 5, "Owen Park": 11, "Amara Okafor": 6, "Hugo Lind": 15 },
+    pointers: { Enterprise: 0, West: 1, East: 2, Canada: 0, International: 1 },
+    examples: {
+      sql: { label: "Demo request, California", name: "Dana Kim", email: "dana.kim@sunridge.example", company: "Sunridge Dental Group", country: "US", state: "CA", size: "51-200", industry: "Healthcare", source: "Website form", interest: "Payroll", score: "72", actions: ["demo", "pricing"] },
+      mql: { label: "Webinar, Canada", name: "Marc Tremblay", email: "marc@northbay-builders.example", company: "Northbay Builders", country: "CA", state: "", size: "11-50", industry: "Construction", source: "Webinar", interest: "Time tracking", score: "41", actions: ["webinar"] },
+      enterprise: { label: "1000+ staff, personal email", name: "Alex Rivera", email: "alex.rivera@mail.example", company: "Halvorsen Logistics", country: "US", state: "TX", size: "1000+", industry: "Other", source: "Paid search", interest: "HR suite", score: "64", actions: ["pricing"] },
+      unroutable: { label: "Germany", name: "Lena Vogt", email: "lena.vogt@brightmill.example", company: "Brightmill Bakeries", country: "DE", state: "", size: "51-200", industry: "Hospitality", source: "Website form", interest: "Payroll", score: "70", actions: ["pricing"] },
+      subscriber: { label: "Newsletter only", name: "Sam Ortiz", email: "sam@example.org", company: "Ortiz Consulting", country: "US", state: "NY", size: "1-10", industry: "Professional services", source: "Newsletter", interest: "", score: "5", actions: ["newsletter"] }
+    }
+  }
+};
+</script>
+<title>Lead routing and lifecycle stage · Working sample</title>
+<style>
+:root { --accent: #86198f; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0 0 4px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .span2 { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; min-width: 0; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; min-width: 0; }
+legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; margin: 6px 0; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.demo { margin: 0 0 16px; }
+.demo button { font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.decision { margin: 0; padding: 4px 0 4px 12px; border-left: 4px solid var(--accent); }
+.decision .who { display: block; font-size: 19px; font-weight: 700; line-height: 1.3; }
+.decision.queue { border-left-color: #b54708; }
+ol.steps { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+ol.steps li { padding: 8px 0; border-top: 1px solid var(--line); }
+ol.steps .k { display: block; font-weight: 600; }
+ol.steps .flag { color: #93370d; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 42%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); padding-right: 8px; }
+.teams { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 620px) { .teams { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
+.team { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.team ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.team li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; flex-wrap: wrap; }
+.team li .st { color: var(--muted); white-space: nowrap; }
+.team li.next .nm::after { content: "  ← next up"; color: var(--accent); font-weight: 600; font-size: 13px; }
+.team li.got { background: color-mix(in srgb, var(--accent) 8%, #fff); }
+.team-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.team-head button { font-size: 14px; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Lead routing and lifecycle stage</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A new lead gets a lifecycle stage from its score and actions, then an owner: territory first, then the next person in that team who isn't at capacity or out of office. The exact rule is shown each time. Leads no rule covers go to the queue manager.</p>
+  <p class="demo"><button type="button" data-demo>Route the example lead</button></p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">New lead</h2>
+      <div class="chips" id="chips">Examples:</div>
+      <form id="lead" novalidate autocomplete="off">
+        <div class="row2">
+          <div class="field">
+            <label for="f-name">Name</label>
+            <input id="f-name" name="name" aria-describedby="err-name">
+            <p id="err-name" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-company">Company</label>
+            <input id="f-company" name="company" aria-describedby="err-company">
+            <p id="err-company" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-email">Email</label>
+          <input id="f-email" name="email" type="email" inputmode="email" aria-describedby="err-email">
+          <p id="err-email" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-country">Country</label>
+            <select id="f-country" name="country" aria-describedby="err-country"></select>
+            <p id="err-country" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-state">State <span class="opt">(US)</span></label>
+            <select id="f-state" name="state" aria-describedby="err-state"></select>
+            <p id="err-state" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-size">Company size</label>
+            <select id="f-size" name="size" aria-describedby="err-size"></select>
+            <p id="err-size" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-industry">Industry <span class="opt">(optional)</span></label>
+            <select id="f-industry" name="industry" aria-describedby="err-industry"></select>
+            <p id="err-industry" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-source">Source</label>
+            <select id="f-source" name="source" aria-describedby="err-source"></select>
+            <p id="err-source" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-interest">Interest <span class="opt">(optional)</span></label>
+            <select id="f-interest" name="interest" aria-describedby="err-interest"></select>
+            <p id="err-interest" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="field" style="max-width:50%">
+          <label for="f-score">Score (0 to 100)</label>
+          <input id="f-score" name="score" inputmode="numeric" aria-describedby="err-score">
+          <p id="err-score" class="field-error" hidden></p>
+        </div>
+        <fieldset id="actions" aria-describedby="err-actions"><legend>Actions taken</legend></fieldset>
+        <p id="err-actions" class="field-error" hidden></p>
+        <button type="submit" id="route" class="primary">Route lead</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">Stage and owner</h2>
+      <p id="res-empty" class="muted">Route a lead to see its stage, its owner and the rule behind each.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <p id="decision" class="decision" data-result></p>
+        <ol id="steps" class="steps"></ol>
+        <div id="hubspot" class="outbox"></div>
+        <div id="slack"></div>
+      </div>
+    </section>
+
+    <section class="card span2" aria-labelledby="teams-h">
+      <div class="team-head">
+        <h2 id="teams-h">Teams this week</h2>
+        <button type="button" id="reset">Reset the week</button>
+      </div>
+      <p class="muted">Leads each person has this week, their weekly limit, and who is next up. The live workflow keeps the next-up pointers in its static data.</p>
+      <div id="teams" class="teams"></div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own CRM, territories, teams and channel.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const LIMITS = { name: 100, email: 254, company: 120 };
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max.toLocaleString('en-US')}.`;
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  /** Check a lead. Returns { ok, errors, lead }. */
+  function validateLead(input, cfg = CFG) {
+    const f = cfg.form;
+    const v = {};
+    for (const k of ['name', 'email', 'company', 'country', 'state', 'size', 'industry', 'source', 'interest', 'score']) v[k] = clean(input?.[k]);
+    const errors = {};
+    if (!v.name) errors.name = 'Enter a name.';
+    else if (v.name.length > LIMITS.name) errors.name = tooLong('Name', v.name.length, LIMITS.name);
+    if (!v.email) errors.email = 'Enter an email address.';
+    else if (v.email.length > LIMITS.email || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v.email) || !/\.[^\s@.]{2,}$/.test(v.email))
+      errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    if (!v.company) errors.company = 'Enter the company.';
+    else if (v.company.length > LIMITS.company) errors.company = tooLong('Company', v.company.length, LIMITS.company);
+    if (!f.countries[v.country]) errors.country = 'Choose a country.';
+    if (v.country === 'US') { if (!f.usStates.includes(v.state)) errors.state = 'Choose the state.'; }
+    else v.state = '';
+    if (!f.sizes.includes(v.size)) errors.size = 'Choose the company size.';
+    if (v.industry && !f.industries.includes(v.industry)) errors.industry = 'Choose from the list.';
+    if (!f.sources.includes(v.source)) errors.source = 'Choose where the lead came from.';
+    if (v.interest && !f.interests.includes(v.interest)) errors.interest = 'Choose from the list.';
+    if (!/^\d{1,3}$/.test(v.score) || Number(v.score) > 100) errors.score = 'Score is a whole number from 0 to 100.';
+    const ids = f.actions.map((a) => a.id);
+    const actions = (Array.isArray(input?.actions) ? input.actions : []).map(clean).filter(Boolean);
+    if (actions.some((a) => !ids.includes(a))) errors.actions = 'Unknown action. Pick from the list.';
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, lead: ok ? { ...v, email: v.email.toLowerCase(), score: Number(v.score), actions: [...new Set(actions)] } : null };
+  }
+
+  /** Lifecycle stage: the first rule in config that matches. */
+  function stageFor(lead, cfg = CFG) {
+    const r = cfg.stageRules.find((x) => (x.action ? lead.actions.includes(x.action) : true) && (x.minScore != null ? lead.score >= x.minScore : true));
+    return { stage: r.stage, rule: r.rule, hubspot: cfg.hubspotStages[r.stage] };
+  }
+
+  /** The team for a lead, or null with the reason. */
+  function territoryFor(lead, cfg = CFG) {
+    const t = cfg.territories.find((x) => (!x.sizes || x.sizes.includes(lead.size)) && (!x.countries || x.countries.includes(lead.country)) && (!x.states || x.states.includes(lead.state)));
+    if (t) return { team: t.team, rule: t.rule };
+    return null;
+  }
+
+  /** Next available person from the pointer on. Skips out of office and at capacity. */
+  function roundRobin(team, state, cfg = CFG) {
+    const members = cfg.teams[team] || [];
+    const start = (state.pointers[team] || 0) % Math.max(1, members.length);
+    const skipped = [];
+    for (let k = 0; k < members.length; k++) {
+      const i = (start + k) % members.length;
+      const m = members[i];
+      const n = state.counts[m.name] || 0;
+      if (m.outOfOffice) { skipped.push({ name: m.name, reason: 'out of office' }); continue; }
+      if (n >= m.maxPerWeek) { skipped.push({ name: m.name, reason: `at capacity (${n} of ${m.maxPerWeek} this week)` }); continue; }
+      return { pick: m, skipped, nextPointer: (i + 1) % members.length, nextUp: members[start].name };
+    }
+    return { pick: null, skipped, nextPointer: start, nextUp: members[start] ? members[start].name : '' };
+  }
+
+  function initialState(cfg = CFG) {
+    return { pointers: { ...cfg.sampleData.pointers }, counts: { ...cfg.sampleData.counts } };
+  }
+
+  /**
+   * Stage and owner for one lead. state: { pointers: {team: index}, counts: {name: leads this week} }.
+   * Returns { ok, errors } or { ok, lead, stage, territory, owner, toQueue, skipped, rule, flags, hubspot, slack, state }.
+   */
+  function route(input, state, cfg = CFG) {
+    const v = validateLead(input, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const lead = v.lead;
+    const stage = stageFor(lead, cfg);
+    const next = { pointers: { ...state.pointers }, counts: { ...state.counts } };
+    const flags = [];
+    const domain = lead.email.split('@')[1];
+    if (cfg.enterpriseSizes.includes(lead.size) && cfg.personalEmailDomains.includes(domain))
+      flags.push(`Personal email (${domain}) on a ${lead.size} company: check it's a real buyer before the first call.`);
+
+    let territory = null, owner = null, toQueue = false, skipped = [], rule;
+    const qm = cfg.queueManager;
+    if (!cfg.routeStages.includes(stage.stage)) {
+      rule = `${stage.stage} stage stays with marketing; only ${listWords(cfg.routeStages)} go to sales.`;
+    } else {
+      territory = territoryFor(lead, cfg);
+      if (!territory) {
+        const where = cfg.form.countries[lead.country] + (lead.state ? ` (${lead.state})` : '');
+        rule = `No territory covers ${where}, so it goes to the queue manager.`;
+        owner = { name: qm.name, slack: qm.slack, hubspotOwnerId: qm.hubspotOwnerId, team: 'Queue' };
+        toQueue = true;
+      } else {
+        const rr = roundRobin(territory.team, next, cfg);
+        skipped = rr.skipped;
+        if (!rr.pick) {
+          rule = `Territory: ${territory.rule} → ${territory.team}. Everyone on ${territory.team} is at capacity or out of office, so it goes to the queue manager.`;
+          owner = { name: qm.name, slack: qm.slack, hubspotOwnerId: qm.hubspotOwnerId, team: 'Queue' };
+          toQueue = true;
+        } else {
+          const skip = skipped.length ? ` Skipped ${listWords(skipped.map((x) => `${x.name} (${x.reason.replace(/ \(.*\)$/, '')})`))}.` : '';
+          rule = `Territory: ${territory.rule} → ${territory.team}. Round-robin: next up was ${rr.nextUp}.${skip} ${rr.pick.name} gets it.`;
+          owner = { name: rr.pick.name, slack: rr.pick.slack, hubspotOwnerId: rr.pick.hubspotOwnerId, team: territory.team };
+          next.pointers[territory.team] = rr.nextPointer;
+          next.counts[rr.pick.name] = (next.counts[rr.pick.name] || 0) + 1;
+        }
+      }
+    }
+
+    const actionText = lead.actions.map((a) => cfg.form.actions.find((x) => x.id === a).label).join(', ') || 'no actions';
+    const where = cfg.form.countries[lead.country] + (lead.state ? ', ' + lead.state : '');
+    const hubspot = {
+      email: lead.email,
+      properties: {
+        lifecyclestage: stage.hubspot,
+        owner: owner ? owner.name : '',
+        hubspot_owner_id: owner ? owner.hubspotOwnerId : '',
+        lifecycle_rule: `${stage.stage}: ${stage.rule}`,
+        routing_rule: rule,
+        routing_flag: flags.join(' '),
+      },
+    };
+    let slack = null;
+    if (owner) {
+      const head = toQueue ? `A ${stage.stage} needs an owner` : `New ${stage.stage} for you`;
+      slack = {
+        to: owner.slack,
+        toName: owner.name,
+        text: [
+          `${head}: ${lead.name}, ${lead.company} (${lead.size} staff${lead.industry ? ', ' + lead.industry : ''}, ${where}).`,
+          `Score ${lead.score} · ${actionText} · Source: ${lead.source}${lead.interest ? ' · Interest: ' + lead.interest : ''}`,
+          toQueue ? `Why you: ${rule}` : `Why you: ${owner.team} team, round-robin.`,
+          ...flags.map((f) => '⚠ ' + f),
+        ].join('\n'),
+      };
+    }
+    return { ok: true, lead, stage, territory, owner, toQueue, skipped, rule, flags, hubspot, slack, state: next };
+  }
+
+  window.Sample = { validateLead, stageFor, territoryFor, roundRobin, initialState, route };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  let state = S.initialState();
+  let lastOwner = null;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Lead routing and lifecycle stage · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const F = CFG.form;
+  const options = (sel, pairs, placeholder) => sel.replaceChildren(h('option', { value: '', textContent: placeholder }), ...pairs.map(([v, t]) => h('option', { value: v, textContent: t })));
+  const same = (a) => a.map((x) => [x, x]);
+  options($('#f-country'), Object.entries(F.countries), 'Choose');
+  options($('#f-state'), same(F.usStates), 'None');
+  options($('#f-size'), same(F.sizes), 'Choose');
+  options($('#f-industry'), same(F.industries), 'Choose');
+  options($('#f-source'), same(F.sources), 'Choose');
+  options($('#f-interest'), same(F.interests), 'Choose');
+  $('#actions').append(...F.actions.map((a) => h('label', { className: 'check' }, h('input', { type: 'checkbox', name: 'actions', value: a.id }), h('span', { textContent: a.label }))));
+  const EX = CFG.sampleData.examples;
+  $('#chips').append(...Object.entries(EX).map(([k, ex]) => h('button', { type: 'button', dataset: { fill: k }, textContent: ex.label })));
+
+  const form = $('#lead');
+  const FIELDS = ['name', 'email', 'company', 'country', 'state', 'size', 'industry', 'source', 'interest', 'score'];
+  const boxes = () => [...document.querySelectorAll('#lead [name="actions"]')];
+
+  function renderTeams() {
+    $('#teams').replaceChildren(...Object.entries(CFG.teams).map(([team, members]) => {
+      const p = (state.pointers[team] || 0) % members.length;
+      return h('div', { className: 'team' }, h('h3', { textContent: team }), h('ul', {}, ...members.map((m, i) => h('li', { className: (i === p ? 'next ' : '') + (lastOwner === m.name ? 'got' : '') },
+        h('span', { className: 'nm', textContent: m.name }),
+        h('span', { className: 'st', textContent: m.outOfOffice ? 'out of office' : `${state.counts[m.name] || 0} of ${m.maxPerWeek}` })))));
+    }));
+  }
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      form.elements[f].setAttribute('aria-invalid', errors[f] ? 'true' : 'false');
+      $('#err-' + f).textContent = errors[f] || '';
+      $('#err-' + f).hidden = !errors[f];
+    }
+    $('#err-actions').textContent = errors.actions || '';
+    $('#err-actions').hidden = !errors.actions;
+  }
+
+  const step = (k, text, cls) => h('li', {}, h('span', { className: 'k', textContent: k }), h('span', { className: cls || '', textContent: text }));
+
+  function run() {
+    const input = { ...Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value])), actions: boxes().filter((b) => b.checked).map((b) => b.value) };
+    const r = S.route(input, state);
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) {
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was saved or sent.`;
+      $('#form-error').hidden = false;
+      $('#results').hidden = true;
+      $('#res-empty').hidden = false;
+      const first = FIELDS.find((f) => r.errors[f]);
+      if (first) form.elements[first].focus();
+      return false;
+    }
+    $('#form-error').hidden = true;
+    state = r.state;
+    lastOwner = r.owner && !r.toQueue ? r.owner.name : null;
+    renderTeams();
+
+    const d = $('#decision');
+    d.className = 'decision' + (r.toQueue ? ' queue' : '');
+    d.replaceChildren(
+      h('span', { className: 'who', textContent: r.owner ? `${r.stage.stage} → ${r.owner.name}${r.toQueue ? ' (queue manager)' : ` (${r.owner.team})`}` : `${r.stage.stage} → stays with marketing` }),
+      h('span', { className: 'muted', textContent: `HubSpot stage: ${r.stage.hubspot}` }));
+
+    const steps = [step('Lifecycle stage', `${r.stage.stage}. Rule matched: ${r.stage.rule} (score ${r.lead.score}${r.lead.actions.length ? ', ' + r.lead.actions.join(', ') : ''}).`)];
+    if (r.territory) steps.push(step('Territory', `${r.territory.team}. Rule matched: ${r.territory.rule}.`));
+    if (r.skipped.length) steps.push(step('Round-robin', `Skipped ${r.skipped.map((x) => `${x.name}: ${x.reason}`).join('; ')}.`));
+    steps.push(step('Owner', r.rule));
+    for (const f of r.flags) steps.push(step('Flag', f, 'flag'));
+    $('#steps').replaceChildren(...steps);
+
+    $('#hubspot').replaceChildren(h('span', { className: 'tag', textContent: `HubSpot contact update that would be saved (${r.hubspot.email})` }),
+      h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(r.hubspot.properties).map(([k, v]) =>
+        h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) }))))));
+
+    const sl = $('#slack');
+    if (r.slack) {
+      sl.className = 'outbox';
+      sl.replaceChildren(h('span', { className: 'tag', textContent: `Slack message that would be sent to ${r.slack.toName} (${r.slack.to})` }), h('pre', { textContent: r.slack.text }));
+    } else {
+      sl.className = 'note';
+      sl.replaceChildren(h('span', { className: 'tag', textContent: 'Slack' }), h('p', { textContent: 'No message: nobody in sales owns this lead yet.' }));
+    }
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    return true;
+  }
+
+  function fill(key) {
+    const ex = EX[key];
+    for (const f of FIELDS) form.elements[f].value = ex[f] || '';
+    for (const b of boxes()) b.checked = ex.actions.includes(b.value);
+    showErrors({});
+    $('#form-error').hidden = true;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (run() && window.innerWidth < 780) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => fill(b.dataset.fill)));
+  $('[data-demo]').addEventListener('click', () => {
+    fill('sql');
+    if (run()) $('#results').scrollIntoView({ block: 'start' });
+  });
+  $('#reset').addEventListener('click', () => {
+    state = S.initialState();
+    lastOwner = null;
+    renderTeams();
+    $('#results').hidden = true;
+    $('#res-empty').hidden = false;
+  });
+  renderTeams();
+})();
+</script>
+</body>
+</html>

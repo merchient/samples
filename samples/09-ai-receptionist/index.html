@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Northgate Heating & Air" },
+  colors: { accent: "#b91c1c" },
+  tools: ["n8n", "Twilio", "Claude", "Google Calendar"],
+  aiModel: "Claude",
+  // Opening hours (24-hour clock). null = closed all day.
+  hours: { mon: ["08:00", "17:00"], tue: ["08:00", "17:00"], wed: ["08:00", "17:00"], thu: ["08:00", "17:00"], fri: ["08:00", "17:00"], sat: ["09:00", "13:00"], sun: null },
+  onCall: { name: "Dale", phone: "+14065550177" },
+  owner: { name: "Rosa", phone: "+14065550150" },
+  callbackPromise: "{tech} will call you back within 15 minutes.",
+  // Words that decide where a call goes. Matching ignores case.
+  words: {
+    gas: ["smell gas", "smell of gas", "gas smell", "smells like gas", "smelling gas", "rotten egg", "rotten eggs", "gas leak", "leaking gas"],
+    emergency: ["no heat", "heat is out", "heat went out", "furnace stopped", "furnace quit", "furnace is out", "not heating", "carbon monoxide", "co alarm", "co detector", "burning smell", "smoke", "sparking", "water pouring", "frozen pipe", "frozen pipes"],
+    spam: ["press 1", "this is a recorded", "extended warranty", "seo", "first page of", "more leads", "merchant services", "business funding", "processing fees", "your listing"],
+    reschedule: ["reschedule", "move my appointment", "move it", "change my appointment", "another day", "different day"],
+    booking: ["tune-up", "tune up", "maintenance", "service call", "quote", "estimate", "repair", "install", "inspection", "appointment", "book", "come out", "take a look"],
+    price: ["how much", "price", "cost", "quote", "charge", "rate"]
+  },
+  // The only prices the receptionist may ever say.
+  prices: [
+    { item: "furnace tune-up", words: ["tune-up", "tune up", "maintenance"], price: "$129" },
+    { item: "service call", words: ["service call", "come out", "diagnostic"], price: "$89" }
+  ],
+  booking: {
+    minutes: 90,
+    minNoticeHours: 2,
+    slots: { mon: ["08:00", "10:30", "13:00", "15:30"], tue: ["08:00", "10:30", "13:00", "15:30"], wed: ["08:00", "10:30", "13:00", "15:30"], thu: ["08:00", "10:30", "13:00", "15:30"], fri: ["08:00", "10:30", "13:00", "15:30"], sat: ["09:00", "11:00"], sun: [] }
+  },
+  // What the receptionist says. {business}, {tech}, {when}, {item} and {price} are filled in.
+  script: {
+    greetingOpen: "Thanks for calling {business}. How can I help?",
+    greetingClosed: "Thanks for calling {business}. The office is closed, but I can help. What's going on?",
+    gasSafety: "If you smell gas, please leave the house now with everyone inside, and don't switch anything on or off. Once you're outside, call the gas utility's emergency line.",
+    emergencyAck: "That sounds urgent, so I'm treating it as an emergency.",
+    transfer: "I'm connecting you to {tech}, our on-call technician, right now. Please stay on the line.",
+    page: "I'm paging {tech}, our on-call technician, now.",
+    askName: "Can I get your name, please?",
+    askAddress: "What's the address of the property?",
+    askPhone: "What's the best number to call you back on?",
+    price: "A {item} is {price}.",
+    noPrice: "I can't give a price for that over the phone. The technician will give you one before any work starts.",
+    book: "The next open time is {when}. You're booked in.",
+    reschedule: "No problem. The next open time is {when}. I've moved you there, and the office will clear your old time.",
+    hold: "The next open time is {when}. I'll book it as soon as I have those details.",
+    message: "I'll pass this to the office, and someone will call you back during business hours.",
+    spam: "Thanks, but we're not interested. Please take this number off your list. Goodbye.",
+    goodbye: "Thanks for calling. Goodbye."
+  },
+  sampleData: {
+    // Times already booked, by days after the call (0 = the day of the call).
+    booked: [{ day: 0, time: "15:30" }, { day: 1, time: "08:00" }, { day: 1, time: "10:30" }],
+    scenarios: [
+      { id: "noheat", label: "No heat, baby at home (23:40)", time: "23:40", callerId: "(406) 555-0142",
+        says: "Hi, our furnace stopped and there's no heat. We have a baby at home and it's getting cold fast. This is Priya Shah, 418 Larkspur Lane." },
+      { id: "gas", label: "Gas smell", time: "10:15", callerId: "(406) 555-0119",
+        says: "I can smell gas in the basement, near the furnace. It's Tom Becker at 92 Cedar Ridge Road." },
+      { id: "tuneup", label: "Tune-up quote", time: "09:20", callerId: "(406) 555-0163",
+        says: "Hi, I'd like to book a furnace tune-up. How much is that? I'm Marcus Webb, 77 Juniper Court." },
+      { id: "reschedule", label: "Reschedule", time: "14:05", callerId: "406-555-0188",
+        says: "Hi, it's Dana Ortiz. I have a tune-up on Thursday but I need to reschedule. Can we do another day? It's 1520 Aspen Way." },
+      { id: "sales", label: "Sales call", time: "11:30", callerId: "(406) 555-0194",
+        says: "Hi, this is Brent with Quillmoor Media. We help heating companies get more leads and rank on the first page of search. Got five minutes?" },
+      { id: "robocall", label: "Robocall", time: "16:45", callerId: "",
+        says: "This is a recorded message about your vehicle's extended warranty. Press 1 to speak to an agent." }
+    ]
+  }
+};
+</script>
+<title>AI phone receptionist · Working sample</title>
+<style>
+:root { --accent: #b91c1c; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 14px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { min-height: 96px; resize: vertical; }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.chips-label { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 34%; font-weight: 600; color: var(--muted); padding-right: 8px; }
+
+.transcript { display: flex; flex-direction: column; gap: 8px; }
+.line { max-width: 90%; padding: 8px 12px; border-radius: 14px; font-size: 15px; }
+.line .who { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.line[data-who="receptionist"] { align-self: flex-start; background: #f1f3f5; border-bottom-left-radius: 4px; }
+.line[data-who="caller"] { align-self: flex-end; background: color-mix(in srgb, var(--accent) 10%, #fff); border-bottom-right-radius: 4px; }
+.line.safety { background: #fff4e5; border: 2px solid #b54708; font-weight: 600; }
+.line.safety .who { color: #b54708; }
+.line.question { border: 1px solid #c9ced4; background: #fff; }
+.decision { border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, #fff); padding: 10px 12px; border-radius: 0 8px 8px 0; }
+.decision strong { display: block; font-size: 17px; }
+.decision p { margin: 4px 0 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">AI phone receptionist</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Pick a caller, or type what they say and set the time. See what the receptionist says, what it asks, and where the call goes. A gas smell always gets the safety instruction first. The live version uses an AI model (<span data-bind="model"></span>) for the wording; these same rules decide where every call goes.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="call-h">
+      <h2 id="call-h">The call</h2>
+      <p class="chips-label">Pick a caller:</p>
+      <div class="chips" id="scenarios"></div>
+      <div class="field">
+        <label for="said">Caller says</label>
+        <textarea id="said" aria-describedby="err-said"></textarea>
+        <p id="err-said" class="field-error" hidden></p>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="date">Call day</label>
+          <input id="date" type="date" aria-describedby="err-date">
+          <p id="err-date" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="time">Call time</label>
+          <input id="time" type="time" aria-describedby="err-time">
+          <p id="err-time" class="field-error" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="caller-id">Caller ID <span class="opt">(optional)</span></label>
+        <input id="caller-id" type="tel" inputmode="tel" autocomplete="off" aria-describedby="err-caller-id">
+        <p id="err-caller-id" class="field-error" hidden></p>
+      </div>
+      <button type="button" id="answer" class="primary">Answer the call</button>
+      <p id="form-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-labelledby="out-h">
+      <h2 id="out-h">What the receptionist does</h2>
+      <p id="empty" class="muted">Pick a caller or answer a call to see the transcript, where the call goes and why.</p>
+      <div id="result" class="stack" hidden aria-live="polite">
+        <div>
+          <h3>Call transcript</h3>
+          <div id="transcript" class="transcript"></div>
+        </div>
+        <div id="decision" class="decision" data-result></div>
+        <div id="route"></div>
+        <div id="booking"></div>
+        <div id="owner"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this on your own phone number and calendar.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const MAX_SAID = 1000;
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const NOT_NAMES = new Set('Hi Hello Hey Thanks Thank Yes No Our The This That My We It Please Can Could Do Does Is Are Got Good Morning Afternoon Evening Press'.split(' '));
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  const pad = (n) => String(n).padStart(2, '0');
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const weekday = (date) => new Date(date + 'T12:00:00Z').getUTCDay();
+  const addDays = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
+  const validTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  const fmtTime = (t) => { const h = Math.floor(toMin(t) / 60); return `${h % 12 || 12}:${t.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`; };
+  const fmtDay = (date) => { const d = new Date(date + 'T12:00:00Z'); return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const fmtWhen = (dt) => `${fmtDay(dt.slice(0, 10))}, ${fmtTime(dt.slice(11, 16))}`;
+  const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const quoteList = (a) => a.map((w) => `"${w}"`).join(', ');
+
+  const norm = (s) => s.toLowerCase().replace(/[’‘]/g, "'");
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const has = (text, phrase) => new RegExp('(^|[^a-z0-9])' + escRe(norm(phrase)) + '($|[^a-z0-9])').test(text);
+  const hits = (text, words) => words.filter((w) => has(text, w));
+
+  function normalizePhone(raw) {
+    const v = clean(raw);
+    if (!v || v.length > 30 || !/^\+?[\d\s().-]+$/.test(v)) return null;
+    const digits = v.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const showPhone = (e164) => (e164 ? `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}` : '');
+
+  /** Is the business open at this day and time? */
+  function isOpen(date, time, cfg = CFG) {
+    const h = cfg.hours[DAYS[weekday(date)]];
+    return !!h && toMin(time) >= toMin(h[0]) && toMin(time) < toMin(h[1]);
+  }
+  function hoursText(date, cfg = CFG) {
+    const h = cfg.hours[DAYS[weekday(date)]];
+    return h ? `open ${h[0]} to ${h[1]}` : `closed ${DAY_NAMES[weekday(date)]}days`;
+  }
+
+  /** First bookable slot after the call: config slot times, minimum notice, not already booked. */
+  function nextOpenSlot(date, time, busy, cfg = CFG) {
+    const taken = new Set(busy);
+    const earliest = toMin(time) + cfg.booking.minNoticeHours * 60;
+    for (let i = 0; i < 21; i++) {
+      const day = addDays(date, i);
+      for (const t of cfg.booking.slots[DAYS[weekday(day)]] || []) {
+        if (i === 0 && toMin(t) < earliest) continue;
+        if (i === 1 && earliest >= 24 * 60 && toMin(t) < earliest - 24 * 60) continue;
+        if (!taken.has(day + 'T' + t)) return day + 'T' + t;
+      }
+    }
+    return null;
+  }
+
+  /** Name, address and callback number from what was said, plus the caller ID. */
+  function extractDetails(said, callerId) {
+    let name = '';
+    const m = said.match(/\b(?:[Mm]y name is|[Nn]ame's|[Tt]his is|[Ii]t's|[Ii]t is|I'm|I am)\s+([A-Z][a-z'-]+(?:\s+[A-Z][a-z'-]+)?)/);
+    if (m && !NOT_NAMES.has(m[1].split(' ')[0])) name = m[1];
+    if (!name) {
+      // An answer to "Can I get your name?": two capitalised words on their own.
+      for (const x of said.matchAll(/(?:^|[.!?]\s+)([A-Z][a-z'-]+\s+[A-Z][a-z'-]+)(?=\s*[,.!?]|\s+(?:at|from|on)\b|\s*$)/g)) {
+        if (!NOT_NAMES.has(x[1].split(' ')[0])) { name = x[1]; break; }
+      }
+    }
+    const a = said.match(/\b\d{1,6}\s+(?:[A-Za-z][\w'-]*\s+){0,3}?(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Way|Court|Ct|Boulevard|Blvd|Place|Pl|Circle|Cir|Trail|Loop|Terrace)\b/i);
+    const spoken = said.match(/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/);
+    const phone = (spoken && normalizePhone(spoken[0])) || normalizePhone(callerId) || '';
+    return { name, address: a ? a[0] : '', phone };
+  }
+
+  /** Check the inputs, then decide what the receptionist says and where the call goes. busy: booked 'YYYY-MM-DDTHH:MM' starts. */
+  function handleCall(input, busy = [], cfg = CFG) {
+    const said = clean(input.said);
+    const date = clean(input.date);
+    const time = clean(input.time);
+    const callerId = clean(input.callerId);
+    const errors = {};
+    if (!said) errors.said = 'Type what the caller says, or pick a caller above.';
+    else if (said.length > MAX_SAID) errors.said = `That's too long for one call (${said.length.toLocaleString('en-US')} characters). Keep it under ${MAX_SAID.toLocaleString('en-US')}.`;
+    if (!validDate(date)) errors.date = 'Pick the day of the call.';
+    if (!validTime(time)) errors.time = 'Set the call time, like 23:40.';
+    if (callerId && !normalizePhone(callerId)) errors.callerId = "That caller ID doesn't look like a phone number. Use 10 digits, like (406) 555-0142, or leave it blank.";
+    if (Object.keys(errors).length) return { ok: false, errors };
+
+    const W = cfg.words;
+    const text = norm(said);
+    const gasHits = hits(text, W.gas);
+    const emergencyHits = hits(text, W.emergency);
+    const spamHits = hits(text, W.spam);
+    const gas = gasHits.length > 0;
+    const emergency = gas || emergencyHits.length > 0;
+    const spam = !emergency && spamHits.length > 0;
+    const priceAsked = hits(text, W.price).length > 0;
+    const intent = emergency ? 'emergency' : spam ? 'spam'
+      : hits(text, W.reschedule).length ? 'reschedule'
+      : hits(text, W.booking).length || priceAsked ? 'book' : 'message';
+    const inHours = isOpen(date, time, cfg);
+    const details = extractDetails(said, callerId);
+    const vars = { business: cfg.business.name, tech: cfg.onCall.name };
+    const S = cfg.script;
+    const lines = [{ who: 'receptionist', text: fill(inHours ? S.greetingOpen : S.greetingClosed, vars) }, { who: 'caller', text: said }];
+    const say = (t, kind) => lines.push(kind ? { who: 'receptionist', text: t, kind } : { who: 'receptionist', text: t });
+    const when = `${DAY_NAMES[weekday(date)]} ${time}`;
+    const hoursNote = `${inHours ? 'Inside business hours' : 'After hours'} (${when}; ${hoursText(date, cfg)})`;
+
+    let decision;
+    let transfer = null;
+    let page = null;
+    let booking = null;
+    let priceQuoted = null;
+    let missing = [];
+    let slot = null;
+    const who = [details.name || 'Name not given', details.address || 'address not given', showPhone(details.phone) || 'no callback number'].join(', ');
+
+    if (emergency) {
+      // Safety first: a gas smell gets the leave-the-house line before anything else.
+      if (gas) say(fill(S.gasSafety, vars), 'safety');
+      else say(fill(S.emergencyAck, vars));
+      const why = gas ? `Gas smell (${quoteList(gasHits)}): the safety instruction comes first.` : `Emergency words: ${quoteList(emergencyHits)}.`;
+      if (inHours) {
+        say(fill(S.transfer, vars));
+        transfer = { to: cfg.onCall.name, number: cfg.onCall.phone };
+        decision = { kind: 'transfer', label: `Emergency: live transfer to ${cfg.onCall.name} (on call)`, reason: `${why} ${hoursNote}, so the call goes straight through to the on-call tech.` };
+      } else {
+        const promise = fill(cfg.callbackPromise, vars);
+        say(fill(S.page, vars));
+        say(promise);
+        page = {
+          to: cfg.onCall.name, number: cfg.onCall.phone,
+          text: `EMERGENCY for ${cfg.business.name}, ${fmtDay(date)} ${time}${gas ? ' (GAS SMELL: told to leave the house)' : ''}. ${who}. Said: "${clip(said, 160)}" Call them back now.`,
+        };
+        decision = { kind: 'page', label: `Emergency: ${cfg.onCall.name} (on call) paged by text`, reason: `${why} ${hoursNote}, so the on-call tech is paged by text and the caller hears the callback promise.` };
+      }
+    } else if (spam) {
+      say(fill(S.spam, vars));
+      decision = { kind: 'end', label: 'Ended politely. Owner not alerted.', reason: `Sales or spam words: ${quoteList(spamHits)}. Nothing is booked and nobody is disturbed.` };
+    } else {
+      if (priceAsked) {
+        const p = cfg.prices.find((x) => hits(text, x.words).length);
+        if (p) { priceQuoted = p.price; say(fill(S.price, { ...vars, item: p.item, price: p.price })); }
+        else say(fill(S.noPrice, vars));
+      }
+      const needed = intent === 'message' ? ['name', 'phone'] : ['name', 'address', 'phone'];
+      missing = needed.filter((k) => !details[k]);
+      for (const k of missing) say(S[{ name: 'askName', address: 'askAddress', phone: 'askPhone' }[k]], 'question');
+      const missingText = listWords(missing.map((k) => (k === 'phone' ? 'callback number' : k)));
+      if (intent === 'message') {
+        say(fill(S.message, vars));
+        decision = { kind: 'message', label: 'Message for the office', reason: `Not an emergency, a booking or spam, so it's passed to the office${missing.length ? `. Still to get: ${missingText}` : ''}.` };
+      } else {
+        slot = nextOpenSlot(date, time, busy, cfg);
+        const whenSlot = slot ? fmtWhen(slot) : 'not found in the next three weeks';
+        const what = intent === 'reschedule' ? 'Reschedule' : 'Routine request';
+        const base = `${what} (${quoteList(hits(text, intent === 'reschedule' ? W.reschedule : [...W.booking, ...W.price]))}). Next open slot at least ${cfg.booking.minNoticeHours} hours after the call, skipping booked times: ${whenSlot}.`;
+        if (missing.length || !slot) {
+          if (slot) say(fill(S.hold, { ...vars, when: fmtWhen(slot) }));
+          decision = { kind: 'hold', label: `Booking held for ${whenSlot}`, reason: `${base} Waiting for the caller's ${missingText}.` };
+        } else {
+          say(fill(intent === 'reschedule' ? S.reschedule : S.book, { ...vars, when: fmtWhen(slot) }));
+          const end = new Date(Date.parse(slot + ':00Z') + cfg.booking.minutes * 60000).toISOString().slice(0, 16);
+          const service = priceQuoted ? cfg.prices.find((x) => x.price === priceQuoted).item : 'service visit';
+          booking = {
+            title: `${intent === 'reschedule' ? 'Rescheduled visit' : service.charAt(0).toUpperCase() + service.slice(1)}: ${details.name}`,
+            start: slot, end, name: details.name, address: details.address, phone: details.phone,
+            notes: `Booked by phone. Caller said: "${clip(said, 200)}"${intent === 'reschedule' ? ' Clear the old booking.' : ''}`,
+          };
+          decision = { kind: 'book', label: `${intent === 'reschedule' ? 'Moved' : 'Booked'}: ${fmtWhen(slot)}`, reason: base };
+        }
+      }
+      say(fill(S.goodbye, vars));
+    }
+
+    const action = transfer ? `Transferred live to ${cfg.onCall.name}.` : page ? `${cfg.onCall.name} paged by text.`
+      : booking ? `Booked ${fmtWhen(booking.start)}.${intent === 'reschedule' ? ' Please clear the old booking.' : ''}`
+      : decision.kind === 'hold' ? `Booking held, still asking for: ${listWords(missing.map((k) => (k === 'phone' ? 'callback number' : k)))}.` : 'Please call them back.';
+    const ownerSms = spam ? null : {
+      to: cfg.owner.name, number: cfg.owner.phone,
+      text: `${cfg.business.name} call, ${fmtDay(date)} ${time}: ${emergency ? 'EMERGENCY' : intent === 'reschedule' ? 'Reschedule' : intent === 'book' ? 'Booking' : 'Message'}. ${who}. Said: "${clip(said, 160)}" ${action}`,
+    };
+
+    return { ok: true, gas, emergency, spam, intent, inHours, details, missing, priceQuoted, slot, lines, decision, transfer, page, booking, ownerSms };
+  }
+
+  window.Sample = { handleCall, nextOpenSlot, extractDetails, isOpen, normalizePhone, showPhone, fmtWhen, fmtTime, fmtDay, addDays };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const pad = (n) => String(n).padStart(2, '0');
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `AI phone receptionist · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = CFG.aiModel;
+
+  // The call day starts as today on this device; it is only an input to the rules.
+  const d = new Date();
+  $('#date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  const FIELDS = { said: '#said', date: '#date', time: '#time', callerId: '#caller-id' };
+  const ERR = { said: '#err-said', date: '#err-date', time: '#err-time', callerId: '#err-caller-id' };
+
+  function showErrors(errors) {
+    for (const k of Object.keys(FIELDS)) {
+      $(FIELDS[k]).setAttribute('aria-invalid', errors[k] ? 'true' : 'false');
+      $(ERR[k]).textContent = errors[k] || '';
+      $(ERR[k]).hidden = !errors[k];
+    }
+  }
+
+  const kv = (rows) => h('table', { className: 'kv' }, h('tbody', {}, ...rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v || '(not given)' })))));
+  const outbox = (tag, ...kids) => h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: tag }), ...kids);
+  const note = (tag, text) => h('div', { className: 'note' }, h('span', { className: 'tag', textContent: tag }), h('p', { textContent: text }));
+
+  function render(r) {
+    $('#transcript').replaceChildren(...r.lines.map((l) => h('div', { className: 'line' + (l.kind ? ' ' + l.kind : ''), dataset: { who: l.who } },
+      h('span', { className: 'who', textContent: l.who === 'caller' ? 'Caller' : l.kind === 'safety' ? 'Receptionist · safety first' : 'Receptionist' }),
+      l.text)));
+    $('#decision').replaceChildren(h('strong', { textContent: r.decision.label }), h('p', { textContent: r.decision.reason }));
+
+    if (r.transfer) {
+      $('#route').replaceChildren(outbox('Instruction that would be sent to Twilio: live transfer',
+        kv([['Connect to', `${r.transfer.to} (on call)`], ['Number', S.showPhone(r.transfer.number)]])));
+    } else if (r.page) {
+      $('#route').replaceChildren(outbox(`Text that would be sent to ${r.page.to} (on call), ${S.showPhone(r.page.number)}`, h('pre', { textContent: r.page.text })));
+    } else $('#route').replaceChildren();
+
+    if (r.booking) {
+      $('#booking').replaceChildren(outbox('Booking that would be created in Google Calendar', kv([
+        ['Title', r.booking.title], ['When', `${S.fmtWhen(r.booking.start)} to ${S.fmtTime(r.booking.end.slice(11))}`],
+        ['Address', r.booking.address], ['Callback', S.showPhone(r.booking.phone)], ['Notes', r.booking.notes]])));
+    } else if (r.decision.kind === 'hold') {
+      $('#booking').replaceChildren(note('Booking', 'Nothing booked yet. In the live call, the receptionist waits for the answers, then books the slot.'));
+    } else $('#booking').replaceChildren();
+
+    if (r.ownerSms) {
+      $('#owner').replaceChildren(outbox(`Summary text that would be sent to ${r.ownerSms.to} (owner), ${S.showPhone(r.ownerSms.number)}`, h('pre', { textContent: r.ownerSms.text })));
+    } else {
+      $('#owner').replaceChildren(note('Owner summary', 'Owner not alerted: spam and sales calls end politely and nothing is sent.'));
+    }
+    $('#empty').hidden = true;
+    $('#result').hidden = false;
+  }
+
+  function answer() {
+    const r = S.handleCall({ said: $('#said').value, date: $('#date').value, time: $('#time').value, callerId: $('#caller-id').value }, busyFor($('#date').value));
+    if (!r.ok) {
+      showErrors(r.errors);
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was sent.`;
+      $('#form-error').hidden = false;
+      $('#result').hidden = true;
+      $('#empty').hidden = false;
+      return;
+    }
+    showErrors({});
+    $('#form-error').hidden = true;
+    render(r);
+    if (window.innerWidth < 820) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Sample bookings are placed relative to the call day.
+  const busyFor = (date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? CFG.sampleData.booked.map((b) => S.addDays(date, b.day) + 'T' + b.time) : []);
+
+  $('#scenarios').replaceChildren(...CFG.sampleData.scenarios.map((sc, i) => {
+    const b = h('button', { type: 'button', dataset: { scenario: sc.id }, textContent: sc.label });
+    if (i === 0) b.setAttribute('data-demo', '');
+    b.addEventListener('click', () => {
+      $('#said').value = sc.says;
+      $('#time').value = sc.time;
+      $('#caller-id').value = sc.callerId;
+      answer();
+    });
+    return b;
+  }));
+  $('#answer').addEventListener('click', answer);
+})();
+</script>
+</body>
+</html>

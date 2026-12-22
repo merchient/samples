@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Paper Lantern Cards", emailFrom: "cards@paperlantern.example", cardHost: "cards.paperlantern.example" },
+  colors: { accent: "#7e22ce" },
+  tools: ["n8n", "Gmail", "Twilio", "Google Sheets"],
+  messageMax: 300,
+  nameMax: 40,
+  maxDaysAhead: 365,
+  designs: [
+    { id: "lantern", name: "Winter lantern" },
+    { id: "confetti", name: "Birthday confetti" },
+    { id: "botanical", name: "Thank-you leaves" }
+  ],
+  timeZones: [
+    { id: "America/New_York", label: "Eastern (New York)" },
+    { id: "America/Chicago", label: "Central (Chicago)" },
+    { id: "America/Denver", label: "Mountain (Denver)" },
+    { id: "America/Los_Angeles", label: "Pacific (Los Angeles)" },
+    { id: "Europe/London", label: "UK (London)" },
+    { id: "Australia/Sydney", label: "Australia (Sydney)" }
+  ],
+  // {to}, {from}, {message}, {design}, {link} and {business} are filled in.
+  email: {
+    subject: "{from} sent you a card",
+    body: "Hi {to},\n\n{from} sent you a card from {business}:\n\n\"{message}\"\n\nOpen your card: {link}"
+  },
+  textMessage: "Hi {to}, {from} sent you a card from {business}. Open it here: {link}",
+  sampleData: {
+    example: {
+      design: "lantern", from: "Sam", to: "Grandma June",
+      message: "Happy holidays, Grandma! Thank you for the scarf. See you at New Year.",
+      email: "june.porter@example.com", mobile: "(406) 555-0131",
+      daysAhead: 7, time: "09:00", timeZone: "America/Denver"
+    }
+  }
+};
+</script>
+<title>Scheduled personalised e-cards · Working sample</title>
+<style>
+:root { --accent: #7e22ce; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 14px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, textarea, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { min-height: 96px; resize: vertical; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+.count { margin: 4px 0 0; font-size: 13px; color: var(--muted); text-align: right; }
+.count.over { color: var(--bad); font-weight: 600; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.demo { width: 100%; margin-bottom: 14px; font-size: 15px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 38%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted); padding-right: 8px; }
+
+/* Design picker */
+.designs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.designs legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: 14px; }
+.designs label { position: relative; margin: 0; font-weight: 500; font-size: 13px; line-height: 1.3; text-align: center; cursor: pointer; }
+.designs input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.designs .swatch { display: block; height: 52px; border-radius: 8px; border: 2px solid var(--line); margin-bottom: 4px; }
+.designs input:checked + .swatch { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, #fff); }
+.designs input:focus-visible + .swatch { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The three card designs: CSS gradients and shapes only, no images. */
+.ecard { position: relative; overflow: hidden; border-radius: 12px; padding: 20px 18px; min-height: 300px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.ecard .art { position: relative; height: 96px; width: 96px; margin: 0 auto 10px; }
+.ecard .art::before, .ecard .art::after { content: ""; position: absolute; }
+.ecard .to { margin: 0 0 8px; font: italic 600 20px/1.3 Georgia, "Times New Roman", serif; }
+.ecard .msg { margin: 0 0 10px; font: 17px/1.45 Georgia, "Times New Roman", serif; white-space: pre-wrap; }
+.ecard .from { margin: 0; font: italic 16px/1.3 Georgia, "Times New Roman", serif; }
+.ecard .brand { margin: 14px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+
+.design-lantern {
+  color: #fdf6e3;
+  background:
+    radial-gradient(circle at 20% 18%, rgba(255,255,255,.9) 0 1.5px, transparent 2.5px) 0 0 / 46px 46px,
+    radial-gradient(circle at 70% 60%, rgba(255,255,255,.7) 0 1px, transparent 2px) 0 0 / 31px 31px,
+    linear-gradient(180deg, #1e2a4a 0%, #0f172a 100%);
+}
+.design-lantern .art::before { left: 36px; top: 4px; width: 24px; height: 10px; background: #d4a24c; border-radius: 6px 6px 2px 2px; }
+.design-lantern .art::after { left: 22px; top: 14px; width: 52px; height: 72px; border-radius: 16px; border: 3px solid #d4a24c;
+  background: radial-gradient(circle at 50% 58%, #fff7d6 0 14%, #f6c453 38%, #c2620e 100%); box-shadow: 0 0 34px 10px rgba(246,196,83,.45); }
+
+.design-confetti {
+  color: #3b0764;
+  background:
+    radial-gradient(circle, #e11d48 0 3px, transparent 3.5px) 4px 6px / 74px 66px,
+    radial-gradient(circle, #f59e0b 0 2.5px, transparent 3px) 38px 30px / 92px 80px,
+    radial-gradient(circle, #0ea5e9 0 2.5px, transparent 3px) 60px 12px / 110px 98px,
+    linear-gradient(180deg, #fff7ed 0%, #fdf2f8 100%);
+}
+.design-confetti .art::before { left: 26px; top: 0; width: 44px; height: 56px; border-radius: 50% 50% 48% 48%;
+  background: radial-gradient(circle at 35% 30%, #fda4af 0 12%, #e11d48 55%, #9f1239 100%); }
+.design-confetti .art::after { left: 47px; top: 56px; width: 2px; height: 38px; background: linear-gradient(#9f1239, #c4b5fd); }
+
+.design-botanical {
+  color: #1a2e05;
+  background:
+    linear-gradient(135deg, transparent 0 82%, rgba(101,163,13,.18) 82% 100%),
+    linear-gradient(180deg, #f7f3e8 0%, #efe9d8 100%);
+}
+.design-botanical .art::before { left: 10px; top: 22px; width: 40px; height: 24px; border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #84cc16, #4d7c0f); transform: rotate(-20deg); }
+.design-botanical .art::after { left: 47px; top: 46px; width: 40px; height: 24px; border-radius: 100% 0 100% 0; background: linear-gradient(225deg, #84cc16, #3f6212); transform: rotate(20deg); }
+.design-botanical .art { background: linear-gradient(#4d7c0f, #4d7c0f) 47px 8px / 3px 84px no-repeat; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Scheduled personalised e-cards</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Pick a card, write the names and a message, and choose when it should arrive and in which time zone. You see the card as you type, then the email and text that would go out at that moment, and the row added to the send queue.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">Your card</h2>
+      <button type="button" class="demo" data-demo>Fill the example and schedule it</button>
+      <fieldset class="designs" id="designs" aria-describedby="err-design"><legend>Design</legend></fieldset>
+      <p id="err-design" class="field-error" hidden></p>
+      <div class="row2">
+        <div class="field">
+          <label for="to">To</label>
+          <input id="to" autocomplete="off" aria-describedby="err-to">
+          <p id="err-to" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="from">From</label>
+          <input id="from" autocomplete="off" aria-describedby="err-from">
+          <p id="err-from" class="field-error" hidden></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="message">Message</label>
+        <textarea id="message" aria-describedby="count err-message"></textarea>
+        <p id="count" class="count"></p>
+        <p id="err-message" class="field-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="email">Their email <span class="opt">(email, mobile or both)</span></label>
+        <input id="email" type="email" inputmode="email" autocomplete="off" aria-describedby="err-email">
+        <p id="err-email" class="field-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="mobile">Their mobile</label>
+        <input id="mobile" type="tel" inputmode="tel" autocomplete="off" aria-describedby="err-mobile">
+        <p id="err-mobile" class="field-error" hidden></p>
+      </div>
+      <p id="err-channel" class="field-error" hidden style="margin:-6px 0 12px"></p>
+      <div class="row2">
+        <div class="field">
+          <label for="date">Send on</label>
+          <input id="date" type="date" aria-describedby="err-when">
+        </div>
+        <div class="field">
+          <label for="time">At</label>
+          <input id="time" type="time" aria-describedby="err-when">
+        </div>
+      </div>
+      <div class="field">
+        <label for="tz">Their time zone</label>
+        <select id="tz" aria-describedby="err-when"></select>
+        <p id="err-when" class="field-error" hidden></p>
+      </div>
+      <button type="button" id="schedule" class="primary">Schedule the card</button>
+      <p id="form-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="prev-h">
+        <h2 id="prev-h">Preview</h2>
+        <div id="preview"></div>
+      </section>
+      <section class="card" aria-labelledby="res-h">
+        <h2 id="res-h">What goes out, and when</h2>
+        <p id="empty" class="muted">Schedule the card to see the email, the text and the queue row.</p>
+        <div id="result" class="stack" hidden aria-live="polite">
+          <div id="out-email"></div>
+          <div id="out-sms"></div>
+          <div id="out-queue" class="outbox">
+            <span class="tag">Row that would be added to the send queue (Google Sheets)</span>
+            <div id="queue" data-result></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own sender address, number and queue.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const strip = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ');
+  const oneLine = (v) => strip(v).replace(/\s+/g, ' ').trim();
+  const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const tooLong = (label, n, max) => `${label} is ${n.toLocaleString('en-US')} characters. The most is ${max.toLocaleString('en-US')}.`;
+
+  /** Wall-clock 'YYYY-MM-DDTHH:MM' of an instant in a time zone. */
+  const wallOf = (ms, tz) => new Date(ms).toLocaleString('sv-SE', { timeZone: tz, hourCycle: 'h23' }).slice(0, 16).replace(' ', 'T');
+  /** The instant a wall-clock time happens in a time zone, or null when the clocks skip it. */
+  function zonedToUtc(wall, tz) {
+    const guess = Date.parse(wall + ':00Z');
+    let t = guess - (Date.parse(wallOf(guess, tz) + ':00Z') - guess);
+    const t2 = guess - (Date.parse(wallOf(t, tz) + ':00Z') - t);
+    if (t2 !== t) t = t2;
+    return wallOf(t, tz) === wall ? t : null;
+  }
+
+  function normalizeMobile(raw) {
+    if (raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    if (raw.startsWith('+') && !raw.startsWith('+1')) return digits.length >= 8 && digits.length <= 15 ? '+' + digits : null;
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    return d.length === 10 && !/^[01]/.test(d) ? '+1' + d : null;
+  }
+  const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e) && /\.[^\s@.]{2,}$/.test(e);
+
+  /** A short, stable id for the card link. */
+  function cardId(parts) {
+    let h = 2166136261;
+    for (const ch of JSON.stringify(parts)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(36).toUpperCase().padStart(7, '0').slice(-7);
+  }
+
+  /** Check an order and build the email, SMS and queue row. nowMs: the current instant. */
+  function scheduleCard(input, nowMs, cfg = CFG) {
+    const v = {
+      design: oneLine(input.design), from: oneLine(input.from), to: oneLine(input.to),
+      message: strip(input.message).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(),
+      email: oneLine(input.email).toLowerCase(), mobile: oneLine(input.mobile),
+      date: oneLine(input.date), time: oneLine(input.time), timeZone: oneLine(input.timeZone),
+    };
+    const errors = {};
+    const design = cfg.designs.find((d) => d.id === v.design);
+    if (!design) errors.design = 'Pick a card design.';
+    if (!v.to) errors.to = "Enter who it's for.";
+    else if (v.to.length > cfg.nameMax) errors.to = tooLong('The name', v.to.length, cfg.nameMax);
+    if (!v.from) errors.from = "Enter who it's from.";
+    else if (v.from.length > cfg.nameMax) errors.from = tooLong('The name', v.from.length, cfg.nameMax);
+    const msgLen = [...v.message].length;
+    if (!v.message) errors.message = 'Write a message.';
+    else if (msgLen > cfg.messageMax) errors.message = tooLong('The message', msgLen, cfg.messageMax) + ' Shorten it; nothing was cut.';
+    let mobile = '';
+    if (!v.email && !v.mobile) errors.channel = 'Add an email address or a mobile number, so the card can be sent.';
+    if (v.email && !validEmail(v.email)) errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    if (v.mobile) {
+      mobile = normalizeMobile(v.mobile);
+      if (!mobile) errors.mobile = "That mobile number doesn't look right. Use 10 digits, like (406) 555-0131, or + and the country code.";
+    }
+    const tz = cfg.timeZones.find((z) => z.id === v.timeZone);
+    const realDate = /^\d{4}-\d{2}-\d{2}$/.test(v.date) && !Number.isNaN(Date.parse(v.date + 'T00:00:00Z')) && new Date(v.date + 'T00:00:00Z').toISOString().slice(0, 10) === v.date;
+    let at = null;
+    if (!realDate || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time) || !tz) {
+      errors.when = 'Pick a send date, a time and a time zone.';
+    } else {
+      at = zonedToUtc(v.date + 'T' + v.time, tz.id);
+      if (at === null) errors.when = `${v.time} on that day doesn't happen in ${tz.label}: the clocks go forward. Pick another time.`;
+      else if (at <= nowMs) errors.when = `That time has already passed in ${tz.label}. Pick a later one.`;
+      else if (at - nowMs > cfg.maxDaysAhead * 864e5) errors.when = `That's more than ${cfg.maxDaysAhead} days ahead. Pick a date within a year.`;
+    }
+    if (Object.keys(errors).length) return { ok: false, errors };
+
+    const id = cardId([v.design, v.from, v.to, v.message, v.email, mobile, v.date, v.time, v.timeZone]);
+    const link = `${cfg.business.cardHost}/c/${id}`;
+    const vars = { to: v.to, from: v.from, message: v.message, design: design.name, link, business: cfg.business.name };
+    const sendAtUtc = new Date(at).toISOString();
+    const sendAtLocal = `${v.date} ${v.time} ${tz.label}`;
+    return {
+      ok: true, link, sendAtUtc, sendAtLocal,
+      card: { design: design.id, designName: design.name, to: v.to, from: v.from, message: v.message },
+      email: v.email ? { from: cfg.business.emailFrom, to: v.email, subject: fill(cfg.email.subject, vars), body: fill(cfg.email.body, vars) } : null,
+      text: mobile ? { to: mobile, body: fill(cfg.textMessage, vars) } : null,
+      row: {
+        id, design: design.id, to_name: v.to, from_name: v.from, email: v.email, mobile,
+        send_at_local: sendAtLocal, time_zone: tz.id, send_at_utc: sendAtUtc,
+        channels: [v.email && 'email', mobile && 'sms'].filter(Boolean).join(', '), status: 'queued',
+      },
+    };
+  }
+
+  window.Sample = { scheduleCard, zonedToUtc, wallOf, normalizeMobile, cardId };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `E-cards · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const design = () => (document.querySelector('input[name="design"]:checked') || {}).value || '';
+  const FIELDS = ['design', 'to', 'from', 'message', 'email', 'mobile', 'channel', 'when'];
+  const INPUT = { to: '#to', from: '#from', message: '#message', email: '#email', mobile: '#mobile' };
+
+  function preview() {
+    const msg = $('#message').value.trim();
+    const n = [...msg].length;
+    $('#count').textContent = `${n} / ${CFG.messageMax}`;
+    $('#count').className = 'count' + (n > CFG.messageMax ? ' over' : '');
+    const cut = (s, max) => (s.length > max ? s.slice(0, max) + '…' : s);
+    $('#preview').replaceChildren(h('div', { className: 'ecard design-' + (design() || CFG.designs[0].id) },
+      h('div', { className: 'art' }),
+      h('p', { className: 'to', textContent: `Dear ${cut($('#to').value.trim(), 60) || '…'},` }),
+      h('p', { className: 'msg', textContent: cut(msg, 600) || 'Your message shows here.' }),
+      h('p', { className: 'from', textContent: `From ${cut($('#from').value.trim(), 60) || '…'}` }),
+      h('p', { className: 'brand', textContent: CFG.business.name })));
+  }
+
+  $('#designs').append(...CFG.designs.map((d, i) => {
+    const input = h('input', { type: 'radio', name: 'design', value: d.id, checked: i === 0 });
+    input.addEventListener('change', preview);
+    return h('label', {}, input, h('span', { className: 'swatch design-' + d.id }), d.name);
+  }));
+  $('#tz').replaceChildren(...CFG.timeZones.map((z) => h('option', { value: z.id, textContent: z.label })));
+  $('#tz').value = CFG.sampleData.example.timeZone;
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      const el = $('#err-' + f);
+      el.textContent = errors[f] || '';
+      el.hidden = !errors[f];
+      if (INPUT[f]) $(INPUT[f]).setAttribute('aria-invalid', errors[f] ? 'true' : 'false');
+    }
+    for (const sel of ['#date', '#time', '#tz']) $(sel).setAttribute('aria-invalid', errors.when ? 'true' : 'false');
+    if (errors.channel) for (const sel of ['#email', '#mobile']) $(sel).setAttribute('aria-invalid', 'true');
+  }
+
+  const kv = (obj) => h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(obj).map(([k, v]) => h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) })))));
+
+  function schedule() {
+    const r = S.scheduleCard({
+      design: design(), to: $('#to').value, from: $('#from').value, message: $('#message').value,
+      email: $('#email').value, mobile: $('#mobile').value, date: $('#date').value, time: $('#time').value, timeZone: $('#tz').value,
+    }, Date.now());
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) {
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'problem' : n + ' problems'} marked above. Nothing was scheduled.`;
+      $('#form-error').hidden = false;
+      $('#result').hidden = true;
+      $('#empty').hidden = false;
+      return;
+    }
+    $('#form-error').hidden = true;
+    const when = `at ${r.sendAtLocal}`;
+    $('#out-email').replaceChildren(r.email
+      ? h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: `Email that would be sent from Gmail ${when}` }),
+        h('pre', { textContent: `From: ${r.email.from}\nTo: ${r.email.to}\nSubject: ${r.email.subject}\n\n${r.email.body}` }))
+      : h('div', { className: 'note' }, h('span', { className: 'tag', textContent: 'Email' }), h('p', { textContent: 'No email address given, so no email.' })));
+    $('#out-sms').replaceChildren(r.text
+      ? h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: `Text that would be sent by Twilio ${when}` }),
+        h('pre', { textContent: `To: ${r.text.to}\n\n${r.text.body}` }))
+      : h('div', { className: 'note' }, h('span', { className: 'tag', textContent: 'Text message' }), h('p', { textContent: 'No mobile number given, so no text.' })));
+    $('#queue').replaceChildren(kv(r.row));
+    $('#empty').hidden = true;
+    $('#result').hidden = false;
+    if (window.innerWidth < 820) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  for (const sel of ['#to', '#from', '#message']) $(sel).addEventListener('input', preview);
+  $('#schedule').addEventListener('click', schedule);
+
+  // The example goes out a few days from now, in its own time zone.
+  const exampleDate = (ex) => S.wallOf(Date.now() + ex.daysAhead * 864e5, ex.timeZone).slice(0, 10);
+  $('#date').value = exampleDate(CFG.sampleData.example);
+  $('#time').value = CFG.sampleData.example.time;
+
+  document.querySelector('[data-demo]').addEventListener('click', () => {
+    const ex = CFG.sampleData.example;
+    document.querySelector(`input[name="design"][value="${ex.design}"]`).checked = true;
+    for (const k of ['to', 'from', 'message', 'email', 'mobile']) $(INPUT[k]).value = ex[k];
+    $('#date').value = exampleDate(ex);
+    $('#time').value = ex.time;
+    $('#tz').value = ex.timeZone;
+    preview();
+    schedule();
+  });
+  preview();
+})();
+</script>
+</body>
+</html>

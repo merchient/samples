@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Zestline Mobile Top-ups" },
+  colors: { accent: "#075985" },
+  tools: ["n8n", "Postgres", "Slack"],
+  gateway: "the payment gateway",
+  currency: "USD",
+  // How the gateway signs each webhook: HMAC-SHA256 of the raw body, sent as "sha256=<hex>".
+  // The value below is a made-up sample. The live build reads the real one from n8n, never from this file.
+  signing: { header: "X-Gateway-Signature", prefix: "sha256=", sampleSigningValue: "zl-sample-signing-value-not-real-2026" },
+  limits: { minCents: 100, maxCents: 50000, maxBodyChars: 10000 },
+  events: { "wallet.recharge": "wallet recharge", "order.payment": "order payment" },
+  slack: { channel: "#payments" },
+  db: { system: "Postgres", ledger: "ledger" },
+  sampleData: {
+    wallet: { id: "W-1042", owner: "Priya Nair", balanceCents: 1250 },
+    order: { item: "10 GB data bundle" },
+    refs: { recharge: 1001, order: 5521, event: 5370016 },
+    demo: { type: "recharge", status: "success", amount: "25.00" }
+  }
+};
+</script>
+<title>Payment webhooks to wallet and orders · Working sample</title>
+<style>
+:root { --accent: #075985; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --good: #067647; --warn: #7a4b00; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 14px 0 6px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 64ch; }
+.stack > * + * { margin-top: 16px; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 860px) { .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+.grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+fieldset { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
+legend, label.top { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; padding: 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg label { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c9ced4; border-radius: 8px; padding: 6px 10px; font-size: 14px; cursor: pointer; }
+.seg label:has(input:checked) { border-color: var(--accent); color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 6%, #fff); }
+.seg input { accent-color: var(--accent); margin: 0; }
+input[type="text"] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad) !important; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+.checks label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin-bottom: 6px; cursor: pointer; }
+.checks input { accent-color: var(--accent); margin-top: 3px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.wallet { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; font-size: 14px; }
+.wallet strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); font-size: 14px; }
+.delivery + .delivery { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.http { display: inline-block; font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; margin-left: 6px; white-space: nowrap; }
+.http.ok { color: var(--good); }
+.http.no { color: var(--bad); }
+ol.steps { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+ol.steps li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); gap: 0 6px; padding: 5px 0; border-top: 1px solid var(--line); }
+ol.steps .mark { font-weight: 700; text-align: center; }
+ol.steps .yes { color: var(--good); }
+ol.steps .no { color: var(--bad); }
+ol.steps .wait { color: var(--warn); }
+ol.steps b { font-weight: 600; }
+details { margin-top: 8px; font-size: 14px; }
+summary { cursor: pointer; color: var(--accent); }
+pre.code { margin: 6px 0 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: #f8f9fa; padding: 8px; border-radius: 6px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; min-width: 0; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; overflow-wrap: normal; }
+thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); border-top: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.note { white-space: normal; min-width: 200px; }
+.st { font-weight: 600; }
+.st.credited, .st.paid { color: var(--good); }
+.st.failed { color: var(--bad); }
+.st.held, .st.pending { color: var(--warn); }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Payment webhooks to wallet and orders</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Send a made-up webhook from the payment gateway and watch it handled: the signature is checked, a repeat of the same event is ignored, and only then does a wallet get credited or an order marked paid. A failed payment changes nothing, a pending one waits, and an amount that doesn't match is held for a person.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="in-h">
+      <h2 id="in-h">The webhook</h2>
+      <div class="chips" id="examples">Example:</div>
+      <p class="wallet"><span>Wallet <span data-bind="walletId"></span> · <span data-bind="walletOwner"></span></span><strong id="balance"></strong></p>
+      <form id="form" novalidate autocomplete="off">
+        <fieldset>
+          <legend>Event</legend>
+          <div class="seg">
+            <label><input type="radio" name="type" value="recharge" checked> Wallet recharge</label>
+            <label><input type="radio" name="type" value="order"> Order payment</label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Status from the gateway</legend>
+          <div class="seg">
+            <label><input type="radio" name="status" value="success" checked> Success</label>
+            <label><input type="radio" name="status" value="failed"> Failed</label>
+            <label><input type="radio" name="status" value="pending"> Pending</label>
+          </div>
+        </fieldset>
+        <div style="margin-bottom:12px">
+          <label class="top" for="amount">Amount the customer paid ($)</label>
+          <input type="text" id="amount" inputmode="decimal" aria-describedby="err-amount">
+          <p id="err-amount" class="field-error" hidden></p>
+        </div>
+        <fieldset class="checks">
+          <legend>What goes wrong</legend>
+          <label><input type="checkbox" id="duplicate"> The gateway delivers the same event twice</label>
+          <label><input type="checkbox" id="mismatch"> The gateway reports a different amount</label>
+          <label><input type="checkbox" id="badsig"> The body is changed after signing (bad signature)</label>
+        </fieldset>
+        <button type="submit" id="send" class="primary">Send webhook</button>
+      </form>
+    </section>
+
+    <section id="log" class="card" data-result hidden aria-live="polite" aria-labelledby="log-h">
+      <h2 id="log-h">What happened</h2>
+      <div id="steps"></div>
+    </section>
+  </div>
+
+  <div class="stack" style="margin-top:16px">
+    <div class="grid2">
+      <section id="ledger-out" class="outbox" hidden aria-label="Ledger rows"></section>
+      <section id="slack-out" class="outbox" hidden aria-label="Slack alert"></section>
+    </div>
+    <section class="card" aria-labelledby="h-h">
+      <h2 id="h-h">Transaction history</h2>
+      <p id="history-empty" class="muted">Nothing yet. Send a webhook.</p>
+      <div class="table-scroll">
+        <table id="history" hidden>
+          <thead><tr><th>Reference</th><th>Status</th><th class="num">Amount</th><th class="num">Balance after</th><th>Event</th><th>Time</th><th>Note</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> handle the gateway's real webhooks with your own database and channel.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const STATUSES = ['success', 'failed', 'pending'];
+  const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const clip = (s, n = 60) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+  /** HMAC-SHA256 of a text, as lower-case hex. Uses the browser's crypto.subtle. */
+  async function hmacHex(message, signingValue) {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', enc.encode(signingValue), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', k, enc.encode(message));
+    return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /** Compares the signature header with the hash of the body, in constant time. */
+  function verifySignature(header, computedHex, cfg = CFG) {
+    const h = String(header ?? '').trim();
+    if (!h) return { ok: false, text: 'No signature header on the request. Rejected; nothing was changed.' };
+    const pre = cfg.signing.prefix;
+    if (h.slice(0, pre.length).toLowerCase() !== pre.toLowerCase() || !/^[0-9a-f]+$/i.test(h.slice(pre.length))) {
+      return { ok: false, text: `The signature header is not in the form ${pre}<hex>. Rejected; nothing was changed.` };
+    }
+    const a = h.slice(pre.length).toLowerCase();
+    const b = String(computedHex ?? '').toLowerCase();
+    let diff = a.length ^ b.length;
+    for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+    return diff === 0
+      ? { ok: true, text: `Signature matches: the body hashes to ${b.slice(0, 12)}…, the same as the header.` }
+      : { ok: false, text: `Signature does not match: the header says ${a.slice(0, 12)}…, the body hashes to ${b.slice(0, 12)}…. Rejected with 401; nothing was changed.` };
+  }
+
+  /** Reads the event from the raw body. Anything missing or odd is refused, never filled in. */
+  function parseEvent(raw, cfg = CFG) {
+    const bad = (what) => ({ ok: false, text: `Can't use this event: ${what}. Refused with 400; nothing was changed.` });
+    const s = String(raw ?? '');
+    if (s.length > cfg.limits.maxBodyChars) return bad(`the body is ${s.length.toLocaleString('en-US')} characters, over the ${cfg.limits.maxBodyChars.toLocaleString('en-US')} allowed`);
+    let ev;
+    try { ev = JSON.parse(s); } catch { return bad('the body is not JSON'); }
+    if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return bad('the body is not an event object');
+    if (typeof ev.id !== 'string' || !/^[\w-]{1,100}$/.test(ev.id)) return bad('no event id');
+    if (!Object.prototype.hasOwnProperty.call(cfg.events, ev.type)) return bad(`"${clip(String(ev.type), 30)}" is not an event type this handles`);
+    if (!STATUSES.includes(ev.status)) return bad(`"${clip(String(ev.status), 30)}" is not a status this handles`);
+    if (!Number.isInteger(ev.amount_cents) || ev.amount_cents <= 0) return bad('the amount is missing or not a whole number of cents');
+    if (typeof ev.ref !== 'string' || !/^[\w-]{1,40}$/.test(ev.ref)) return bad('no reference to a recharge or order');
+    return { ok: true, event: ev, text: `Event ${ev.id}: ${cfg.events[ev.type]} ${ev.ref}, ${ev.status}, ${money(ev.amount_cents)} ${ev.currency || ''}`.trim() + '.' };
+  }
+
+  /**
+   * What to do with one event, given what the database already knows:
+   * lookup = { processed: outcome or null, record: { kind, ref, expected_cents, status, wallet_id, balance_cents } or null }.
+   */
+  function decide(ev, lookup, cfg = CFG, now = new Date().toISOString()) {
+    const label = cfg.events[ev.type];
+    const rec = lookup.record || null;
+    const steps = [];
+    const out = (action, outcome, o = {}) => {
+      const save = o.save !== false;
+      const ledger = save ? {
+        at: now, event_id: ev.id, type: ev.type, ref: ev.ref, amount_cents: ev.amount_cents, status: outcome,
+        balance_after_cents: o.balanceAfter ?? (rec && rec.kind === 'recharge' ? rec.balance_cents : null), note: o.note || '',
+      } : null;
+      const write = save ? {
+        eventId: ev.id, outcome, creditCents: o.credit || 0, walletId: (rec && rec.wallet_id) || '',
+        recordKind: rec ? rec.kind : '', recordRef: ev.ref, newStatus: o.newStatus || '',
+      } : null;
+      const params = write ? [write.eventId, write.outcome, write.creditCents, write.walletId, write.newStatus, write.recordKind, write.recordRef,
+        ledger.type, ledger.amount_cents, ledger.balance_after_cents == null ? '' : String(ledger.balance_after_cents), ledger.note] : [];
+      return { action, outcome, http: 200, save, steps, ledger, write, params, alert: o.alert || null };
+    };
+
+    if (lookup.processed) {
+      steps.push({ ok: null, text: `Event ${ev.id} was already processed (${lookup.processed}). Ignored; nothing changed. Still answers 200 so the gateway stops retrying.` });
+      return out('ignore', 'duplicate', { save: false });
+    }
+    steps.push({ ok: true, text: `Event ${ev.id} is new.` });
+
+    const kind = ev.type === 'order.payment' ? 'order' : 'recharge';
+    if (!rec || rec.kind !== kind) {
+      const note = `No ${label} with reference ${ev.ref} on record.`;
+      steps.push({ ok: false, text: `${note} Held for review.` });
+      return out('hold', 'held', { note, newStatus: 'held', alert: `Held for review: ${note} The gateway says ${money(ev.amount_cents)} (${ev.status}), event ${ev.id}. Nothing was changed.` });
+    }
+    const what = kind === 'recharge' ? `wallet recharge ${ev.ref} for ${rec.wallet_id}` : `order ${ev.ref}`;
+
+    if (ev.status === 'pending') {
+      steps.push({ ok: null, text: `Payment is pending at ${cfg.gateway}. Recorded; nothing is credited until a success or failed event arrives.` });
+      return out('wait', 'pending', { newStatus: 'pending', note: 'Waiting for the gateway.' });
+    }
+    if (ev.status === 'failed') {
+      steps.push({ ok: false, text: `Payment failed. Nothing changes; the team is told.` });
+      return out('record-failed', 'failed', { newStatus: 'failed', note: 'Payment failed at the gateway.', alert: `Payment failed: ${what}, ${money(ev.amount_cents)}. Nothing was ${kind === 'recharge' ? 'credited' : 'marked paid'}. Event ${ev.id}.` });
+    }
+    if (rec.status === 'credited' || rec.status === 'paid') {
+      steps.push({ ok: null, text: `${ev.ref} was already ${rec.status} by an earlier event. Not ${rec.status === 'paid' ? 'marked paid' : 'credited'} again; ignored.` });
+      return out('ignore', 'already-done', { save: false });
+    }
+    if (ev.amount_cents !== rec.expected_cents || (ev.currency && ev.currency !== cfg.currency)) {
+      const note = `Expected ${money(rec.expected_cents)} ${cfg.currency}, the gateway says ${money(ev.amount_cents)} ${ev.currency || ''}`.trim() + '.';
+      steps.push({ ok: false, text: `Amount does not match. ${note} Held for review; nothing ${kind === 'recharge' ? 'credited' : 'marked paid'}.` });
+      return out('hold', 'held', { newStatus: 'held', note, alert: `Held for review: ${what} expected ${money(rec.expected_cents)}, the gateway says ${money(ev.amount_cents)}. Nothing was ${kind === 'recharge' ? 'credited' : 'marked paid'}. Event ${ev.id}.` });
+    }
+    steps.push({ ok: true, text: `Amount matches the record: ${money(ev.amount_cents)}.` });
+    if (kind === 'recharge') {
+      const after = rec.balance_cents + ev.amount_cents;
+      steps.push({ ok: true, text: `Wallet ${rec.wallet_id} credited once: ${money(rec.balance_cents)} → ${money(after)}.` });
+      return out('credit', 'credited', { credit: ev.amount_cents, newStatus: 'credited', balanceAfter: after, note: 'Recharge credited.' });
+    }
+    steps.push({ ok: true, text: `Order ${ev.ref} marked paid.` });
+    return out('mark-paid', 'paid', { newStatus: 'paid', note: 'Order paid.' });
+  }
+
+  /* ── The sample's own small "database" ── */
+  function initialState(cfg = CFG) {
+    const w = cfg.sampleData.wallet;
+    return { wallet: { id: w.id, owner: w.owner, balanceCents: w.balanceCents }, intents: {}, orders: {}, processed: {}, ledger: [], seq: 0, lastRef: null };
+  }
+  /** A new recharge (the customer asked to add money) or order, waiting for the gateway. */
+  function openRecord(state, type, cents, cfg = CFG) {
+    const st = clone(state);
+    const refs = cfg.sampleData.refs;
+    if (type === 'order') {
+      const ref = 'ORD-' + (refs.order + Object.keys(st.orders).length);
+      st.orders[ref] = { ref, item: cfg.sampleData.order.item, expectedCents: cents, status: 'awaiting payment' };
+      st.lastRef = ref;
+    } else {
+      const ref = 'RC-' + (refs.recharge + Object.keys(st.intents).length);
+      st.intents[ref] = { ref, walletId: st.wallet.id, expectedCents: cents, status: 'open' };
+      st.lastRef = ref;
+    }
+    return st;
+  }
+  function recordRow(st, ref) {
+    const i = st.intents[ref];
+    if (i) return { kind: 'recharge', ref, expected_cents: i.expectedCents, status: i.status, wallet_id: i.walletId, balance_cents: st.wallet.balanceCents };
+    const o = st.orders[ref];
+    if (o) return { kind: 'order', ref, expected_cents: o.expectedCents, status: o.status, wallet_id: null, balance_cents: null };
+    return null;
+  }
+
+  /** One delivery, end to end, against the sample's state. Returns the new state; the old one is untouched. */
+  function handle(raw, header, computedHex, state, cfg = CFG, now = new Date().toISOString()) {
+    const st = clone(state);
+    const sig = verifySignature(header, computedHex, cfg);
+    const steps = [{ ok: sig.ok, text: sig.text }];
+    if (!sig.ok) return { action: 'reject', http: 401, steps, ledger: null, alert: `Webhook rejected: the signature did not match, so it may not be from ${cfg.gateway}. Nothing was changed.`, state: st };
+    const p = parseEvent(raw, cfg);
+    steps.push({ ok: p.ok, text: p.text });
+    if (!p.ok) return { action: 'reject', http: 400, steps, ledger: null, alert: `Webhook refused. ${p.text}`, state: st };
+    const d = decide(p.event, { processed: st.processed[p.event.id] || null, record: recordRow(st, p.event.ref) }, cfg, now);
+    if (d.save) {
+      st.processed[p.event.id] = d.outcome;
+      if (d.write.creditCents) st.wallet.balanceCents += d.write.creditCents;
+      const rec = st.intents[p.event.ref] || st.orders[p.event.ref];
+      if (rec && d.write.newStatus) rec.status = d.write.newStatus;
+      st.ledger.push(d.ledger);
+    }
+    return { ...d, steps: [...steps, ...d.steps], event: p.event, state: st };
+  }
+
+  function validateForm(f = {}, cfg = CFG) {
+    const errors = {};
+    if (!['recharge', 'order'].includes(f.type)) errors.type = 'Pick a recharge or an order payment.';
+    if (!STATUSES.includes(f.status)) errors.status = 'Pick a status.';
+    const s = String(f.amount ?? '').trim().replace(/^\$\s*/, '').replace(/,/g, '');
+    let cents = null;
+    if (!s) errors.amount = 'Enter an amount, like 25.00.';
+    else if (!/^\d{1,7}(\.\d{1,2})?$/.test(s)) errors.amount = 'Enter the amount as a number of dollars, like 25.00.';
+    else {
+      cents = Math.round(parseFloat(s) * 100);
+      if (cents < cfg.limits.minCents) errors.amount = `The smallest amount is ${money(cfg.limits.minCents)}.`;
+      else if (cents > cfg.limits.maxCents) errors.amount = `The largest amount is ${money(cfg.limits.maxCents)}.`;
+    }
+    return { ok: Object.keys(errors).length === 0, errors, cents };
+  }
+
+  window.Sample = { hmacHex, verifySignature, parseEvent, decide, initialState, openRecord, handle, validateForm, money };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const money = S.money;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Payment webhooks to wallet and orders · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="walletId"]')) e.textContent = CFG.sampleData.wallet.id;
+  for (const e of document.querySelectorAll('[data-bind="walletOwner"]')) e.textContent = CFG.sampleData.wallet.owner;
+
+  let state = S.initialState(CFG);
+  let sent = 0;
+  let busy = false;
+  const showBalance = () => { $('#balance').textContent = money(state.wallet.balanceCents); };
+  showBalance();
+  $('#amount').value = CFG.sampleData.demo.amount;
+
+  const demo = CFG.sampleData.demo;
+  $('#examples').append(h('button', { type: 'button', textContent: `${money(Math.round(parseFloat(demo.amount) * 100))} wallet recharge, signed`, onclick: () => {
+    document.querySelector(`input[name="type"][value="${demo.type}"]`).checked = true;
+    document.querySelector(`input[name="status"][value="${demo.status}"]`).checked = true;
+    $('#amount').value = demo.amount;
+    for (const id of ['#duplicate', '#mismatch', '#badsig']) $(id).checked = false;
+    send();
+  } }));
+  $('#examples button').setAttribute('data-demo', '');
+
+  function amountError(msg) {
+    $('#err-amount').textContent = msg || '';
+    $('#err-amount').hidden = !msg;
+    $('#amount').setAttribute('aria-invalid', msg ? 'true' : 'false');
+  }
+
+  function outbox(el, label, body) {
+    el.replaceChildren(h('span', { className: 'tag', textContent: label }), body);
+    el.hidden = false;
+  }
+
+  const MARK = { true: ['✓', 'yes'], false: ['✗', 'no'], null: ['•', 'wait'] };
+  function renderDelivery(n, r, raw, header, note) {
+    const ok = r.http === 200;
+    return h('div', { className: 'delivery' },
+      h('h3', {}, `Delivery ${n}${note ? ` (${note})` : ''}`, h('span', { className: 'http ' + (ok ? 'ok' : 'no'), textContent: `HTTP ${r.http}${ok ? ' OK' : r.http === 401 ? ' Unauthorized' : ' Bad request'}` })),
+      h('ol', { className: 'steps' }, ...r.steps.map((s) => {
+        const [m, c] = MARK[String(s.ok)];
+        return h('li', {}, h('span', { className: 'mark ' + c, textContent: m, ariaHidden: 'true' }), h('span', { textContent: s.text }));
+      })),
+      h('details', {}, h('summary', { textContent: 'Raw body and signature header' }),
+        h('pre', { className: 'code', textContent: `${CFG.signing.header}: ${header}\n\n${raw}` })));
+  }
+
+  function renderHistory() {
+    const rows = state.ledger;
+    $('#history').hidden = rows.length === 0;
+    $('#history-empty').hidden = rows.length > 0;
+    $('#history tbody').replaceChildren(...rows.slice().reverse().map((l) => h('tr', {},
+      h('td', { textContent: l.ref }),
+      h('td', {}, h('span', { className: 'st ' + l.status, textContent: l.status })),
+      h('td', { className: 'num', textContent: money(l.amount_cents) }),
+      h('td', { className: 'num', textContent: l.balance_after_cents == null ? '–' : money(l.balance_after_cents) }),
+      h('td', { textContent: `${CFG.events[l.type]}` }),
+      h('td', { textContent: new Date(l.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }) }),
+      h('td', { className: 'note', textContent: l.note }))));
+  }
+
+  async function send() {
+    if (busy) return;
+    const form = {
+      type: document.querySelector('input[name="type"]:checked').value,
+      status: document.querySelector('input[name="status"]:checked').value,
+      amount: $('#amount').value,
+    };
+    const v = S.validateForm(form, CFG);
+    amountError(v.errors.amount);
+    if (!v.ok) { $('#amount').focus(); return; }
+    busy = true;
+    $('#send').disabled = true;
+    try {
+      const dup = $('#duplicate').checked, mismatch = $('#mismatch').checked, badsig = $('#badsig').checked;
+      // Our side: the customer starts a recharge or an order for this amount.
+      state = S.openRecord(state, form.type, v.cents, CFG);
+      // The gateway's side: it builds the event, signs the raw body, and sends it.
+      const reported = mismatch ? (v.cents > 500 ? v.cents - 500 : v.cents + 500) : v.cents;
+      const event = {
+        id: 'evt_' + (CFG.sampleData.refs.event + sent).toString(16),
+        type: form.type === 'order' ? 'order.payment' : 'wallet.recharge',
+        status: form.status, amount_cents: reported, currency: CFG.currency, ref: state.lastRef, created: new Date().toISOString(),
+      };
+      const signed = JSON.stringify(event);
+      const header = CFG.signing.prefix + await S.hmacHex(signed, CFG.signing.sampleSigningValue);
+      const delivered = badsig ? JSON.stringify({ ...event, amount_cents: event.amount_cents * 10 }) : signed;
+
+      // Our webhook: hash the body exactly as received, then handle it.
+      const parts = [];
+      const ledger = [];
+      const alerts = [];
+      for (let n = 1; n <= (dup ? 2 : 1); n++) {
+        const computed = await S.hmacHex(delivered, CFG.signing.sampleSigningValue);
+        const r = S.handle(delivered, header, computed, state, CFG, new Date().toISOString());
+        state = r.state;
+        parts.push(renderDelivery(n, r, delivered, header, n === 2 ? 'same event again' : badsig ? 'body changed after signing' : ''));
+        if (r.ledger) ledger.push(r.ledger);
+        if (r.alert) alerts.push(r.alert);
+      }
+      $('#steps').replaceChildren(...parts);
+      if (ledger.length) {
+        outbox($('#ledger-out'), `${ledger.length === 1 ? 'Ledger row' : 'Ledger rows'} that would be saved to ${CFG.db.system} · ${CFG.db.ledger}`,
+          h('pre', { textContent: ledger.map((l) => JSON.stringify(l, null, 2)).join('\n') }));
+      } else $('#ledger-out').hidden = true;
+      if (alerts.length) outbox($('#slack-out'), `Slack alert that would be posted to ${CFG.slack.channel}`, h('pre', { textContent: alerts.join('\n') }));
+      else $('#slack-out').hidden = true;
+      showBalance();
+      renderHistory();
+      sent += 1;
+      $('#log').hidden = false;
+      $('#log').dataset.sent = String(sent);
+      if (window.innerWidth < 860) $('#log-h').scrollIntoView({ block: 'start' });
+    } finally {
+      busy = false;
+      $('#send').disabled = false;
+    }
+  }
+
+  $('#form').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+})();
+</script>
+</body>
+</html>

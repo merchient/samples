@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Cedar Hollow Farm Supply" },
+  colors: { accent: "#4338ca" },
+  tools: ["n8n", "Google Drive", "Claude", "Google Sheets"],
+  reader: { model: "Claude", folder: "Order form scans" },
+  sheet: {
+    system: "Google Sheets", file: "Counter orders", tab: "Orders",
+    // Sheet columns, in order. A row whose required cell can't be read is held for a person.
+    columns: [
+      { key: "date", name: "Order date", required: true },
+      { key: "customer", name: "Customer", required: true },
+      { key: "item", name: "Item", required: true },
+      { key: "qty", name: "Qty", required: true },
+      { key: "unit", name: "Unit", required: true },
+      { key: "price", name: "Unit price", required: true },
+      { key: "total", name: "Line total", required: true }
+    ],
+    dateFormat: "YYYY-MM-DD",   // or "MM/DD/YYYY" or "DD/MM/YYYY"
+    moneyDecimals: 2,
+    qtyDecimals: 2
+  },
+  input: { dateOrder: "MDY", maxChars: 20000, maxFileKb: 100, maxRows: 200 },
+  review: { to: "the counter manager", email: "orders@cedarhollow.example" },
+  sampleData: {
+    // Text as read from scanned paper forms. {business} is replaced with business.name.
+    // ? and ■ mark characters the scan could not read.
+    documents: {
+      clean: { label: "Clean form", text:
+`{business}
+COUNTER ORDER FORM             No. 4471
+Date: 12/14/2026
+Customer: Dana Whitfield
+Phone: (406) 555-0131
+
+Item                        Qty   Unit   Price    Total
+Layer pellets 50 lb           4   bag    18.50    74.00
+Baling twine 9000 ft          2   roll   32.00    64.00
+Fence staples 1 in            5   lb      3.25    16.25
+T-post 6 ft                  20   each    4.79    95.80
+
+Order total                                      250.05
+Signed: D. Whitfield` },
+      smudged: { label: "Smudged form", text:
+`{business}
+COUNTER ORDER FORM             No. 4472
+Date: 12/15/2026
+Customer: Ray Okonkwo
+Phone: (406) 555-0177
+
+Item                        Qty   Unit   Price    Total
+Sweet feed 50 lb             1O   bag    16.75   167.50
+Mineral block ■■ lb           2   each    9.?5    19.90
+Hay bale, 2nd cut            12   bale    8.00    96.00
+Water trough 100 gal          1   each  129.00   119.00
+Hoof pick                     3   each    2.50     7.50
+
+Order total                                      409.90
+Signed: R. Okonkwo` },
+      notorder: { label: "Not an order form", text:
+`{business}
+NOTICE TO CUSTOMERS
+
+The feed mill delivery moves to Thursdays from January 7.
+Bulk orders placed by Tuesday noon ship the same week.
+Questions? Ask at the counter.` }
+    }
+  }
+};
+</script>
+<title>Scanned text into a spreadsheet · Working sample</title>
+<style>
+:root { --accent: #4338ca; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --warn: #7a4b00; --warn-bg: #fff4d6; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 16px 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 8px; color: var(--muted); max-width: 64ch; }
+.how { margin: 0 0 16px; font-size: 14px; color: var(--muted); max-width: 64ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+textarea { width: 100%; min-height: 260px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; resize: vertical; color: var(--ink); white-space: pre; overflow: auto; }
+textarea:focus, button:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; margin-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.chips button[data-demo] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.drop { display: block; position: relative; margin-top: 10px; padding: 12px; border: 1px dashed #b8bfc7; border-radius: 8px; text-align: center; font-size: 14px; color: var(--muted); cursor: pointer; font-weight: 400; }
+.drop.over { border-color: var(--accent); color: var(--accent); }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.refused { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 16px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+.summary { margin: 0 0 12px; font-size: 15px; }
+.summary strong { display: block; }
+.every { display: none; margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.every .flag { color: var(--warn); background: var(--warn-bg); font-weight: 600; padding: 0 3px; border-radius: 3px; }
+@media (max-width: 600px) { table.sheet .form-col { display: none; } .every { display: block; } }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table.sheet { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+table.sheet th, table.sheet td { text-align: left; vertical-align: top; padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.sheet thead th { background: #f1f3f5; font-weight: 600; color: var(--muted); font-size: 12px; position: sticky; top: 0; }
+table.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.sheet td.flag { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+table.sheet td.flag::after { content: " ⚠"; }
+table.sheet td.raw { white-space: normal; min-width: 240px; }
+table.sheet tr.held td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; }
+.pill.add { color: var(--accent); }
+.pill.held { color: var(--bad); }
+ul.flags { margin: 0; padding-left: 20px; color: var(--warn); font-size: 14px; }
+ul.flags li + li { margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Scanned text into a spreadsheet</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Paste the text from a scanned paper order form. Plain rules split it into spreadsheet rows, highlight anything unreadable, and hold those rows for a person. No value is guessed.</p>
+  <p class="how">The live version uses an AI model (<span data-bind="model"></span>) to read the scan image and mark every character it can't read. The same rules then check its text.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="in-h">
+      <h2 id="in-h">The scanned form</h2>
+      <div class="chips" id="examples">Examples:</div>
+      <label for="doc">Text from the scan</label>
+      <textarea id="doc" spellcheck="false" autocomplete="off" placeholder="Paste the scanned text here"></textarea>
+      <label class="drop" id="drop">Drop a .txt file here, or tap to choose one
+        <input type="file" id="file" accept=".txt,text/plain">
+      </label>
+      <button type="button" id="read" class="primary">Read the form</button>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-labelledby="out-h">
+      <h2 id="out-h">Spreadsheet preview</h2>
+      <p id="out-empty" class="muted">Pick an example or paste a form, then read it.</p>
+      <div id="result" data-result hidden aria-live="polite">
+        <p id="summary" class="summary"></p>
+        <p id="refused" class="refused" hidden></p>
+        <div id="sheet-box">
+          <p class="every" id="every"></p>
+          <div class="table-scroll">
+            <table class="sheet" id="sheet"><thead></thead><tbody></tbody></table>
+          </div>
+          <div id="flags-box" hidden>
+            <h3>Check these</h3>
+            <ul class="flags" id="flags"></ul>
+          </div>
+        </div>
+        <div id="rows-out" class="outbox" hidden></div>
+        <div id="note-out" class="outbox" hidden></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own scan folder and your own sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const MARKS = /[?■□▪�]/;
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const clip = (s, n = 40) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const pad = (n) => String(n).padStart(2, '0');
+
+  // A word made only of digits and the letters O, o, I, l, with at least one of each ("1O", "5O", "l2").
+  function lookalike(text) {
+    return String(text).split(/[\s/.,:-]+/).map((t) => t.replace(/^\W+|\W+$/g, ''))
+      .find((t) => /^[\dOoIl]{2,}$/.test(t) && /\d/.test(t) && /[OoIl]/.test(t)) || null;
+  }
+
+  function textCell(raw) {
+    const v = String(raw ?? '').trim();
+    if (!v) return { raw: v, value: null, flag: 'blank on the form' };
+    if (MARKS.test(v)) return { raw: v, value: null, flag: `unreadable mark in "${clip(v)}"` };
+    const odd = lookalike(v);
+    if (odd) return { raw: v, value: null, flag: `letters mixed with digits ("${odd}"); could be a misread number` };
+    return { raw: v, value: v, flag: null };
+  }
+
+  function numCell(raw, decimals, isQty) {
+    const v = String(raw ?? '').trim();
+    if (!v) return { raw: v, value: null, flag: 'blank on the form' };
+    if (MARKS.test(v)) return { raw: v, value: null, flag: `unreadable mark in "${clip(v)}"` };
+    const t = v.replace(/^\$/, '').replace(/,(?=\d{3}(?!\d))/g, '');
+    if (/\d/.test(t) && /[A-Za-z]/.test(t)) return { raw: v, value: null, flag: `letters mixed with digits ("${clip(v)}"); not read as a number` };
+    if (!new RegExp(String.raw`^\d+(\.\d{1,${decimals}})?$`).test(t)) return { raw: v, value: null, flag: `"${clip(v)}" is not a number` };
+    const n = parseFloat(t);
+    if (isQty && n === 0) return { raw: v, value: null, flag: 'quantity is zero' };
+    return { raw: v, value: n, flag: null };
+  }
+
+  function dateCell(raw, cfg) {
+    const v = String(raw ?? '').trim();
+    if (!v) return { raw: v, value: null, flag: 'not on the form' };
+    if (MARKS.test(v)) return { raw: v, value: null, flag: `unreadable mark in "${clip(v)}"` };
+    const odd = lookalike(v);
+    if (odd) return { raw: v, value: null, flag: `letters mixed with digits ("${odd}")` };
+    let y, m, d, x;
+    if ((x = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [y, m, d] = [+x[1], +x[2], +x[3]];
+    else if ((x = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/))) {
+      if (x[3].length !== 4) return { raw: v, value: null, flag: `"${clip(v)}" has no four-digit year; the year is not guessed` };
+      [m, d] = cfg.input.dateOrder === 'DMY' ? [+x[2], +x[1]] : [+x[1], +x[2]];
+      y = +x[3];
+    } else if ((x = v.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/)) && MONTHS.includes(x[1].slice(0, 3).toLowerCase())) {
+      [y, m, d] = [+x[3], MONTHS.indexOf(x[1].slice(0, 3).toLowerCase()) + 1, +x[2]];
+    } else return { raw: v, value: null, flag: `"${clip(v)}" is not a date` };
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return { raw: v, value: null, flag: `"${clip(v)}" is not a real date` };
+    return { raw: v, value: `${y}-${pad(m)}-${pad(d)}`, flag: null };
+  }
+
+  /** Item, qty, unit, price, total. The last four columns are always the last four cells. */
+  function splitRow(line) {
+    const cells = line.split(/\t+|\s{2,}/).map((s) => s.trim()).filter(Boolean);
+    if (cells.length >= 5) return [cells.slice(0, -4).join(' '), ...cells.slice(-4)];
+    if (cells.length === 1) {
+      const t = line.trim().split(/\s+/);
+      if (t.length >= 5) return [t.slice(0, -4).join(' '), ...t.slice(-4)];
+    }
+    return null;
+  }
+
+  const isHeading = (line) => {
+    const w = line.toLowerCase().split(/[^a-z]+/);
+    return w.some((x) => ['item', 'description', 'product'].includes(x)) && w.some((x) => ['qty', 'quantity'].includes(x));
+  };
+  const TOTAL = /^(?:order\s+|grand\s+)?total\b[\s:]*(.*)$/i;
+  const END = /^(signed|signature|thank|notes?\b)/i;
+
+  /**
+   * Split scanned order-form text into rows and cells. Nothing is filled in:
+   * a cell that can't be read keeps its raw text, gets a flag, and has no value.
+   */
+  function readOrder(text, cfg = CFG) {
+    const raw = String(text ?? '');
+    const fail = (error) => ({ ok: false, error, isOrder: false, reason: null, header: null, rows: [], notes: [] });
+    if (!raw.trim()) return fail('Paste the scanned text of an order form first, or pick an example.');
+    if (raw.length > cfg.input.maxChars) return fail(`That's too long for one order form (${raw.length.toLocaleString('en-US')} characters). Paste one form, up to ${cfg.input.maxChars.toLocaleString('en-US')} characters.`);
+
+    const lines = raw.split(/\r?\n/);
+    const find = (re) => { for (const l of lines) { const m = l.trim().match(re); if (m) return m[1]; } return null; };
+    const dateRaw = find(/^(?:order\s+)?date\b\s*[:#.-]?\s*(.*)$/i);
+    const custRaw = find(/^(?:customer(?:\s+name)?|sold\s+to|name)\b\s*[:#.-]?\s*(.*)$/i);
+    const formNo = (raw.match(/order\s+form\b.*?\bno\b\.?\s*[:#]?\s*([A-Z0-9-]{2,})/i) || [])[1] || null;
+    const header = { date: dateCell(dateRaw, cfg), customer: textCell(custRaw), formNo };
+    if (custRaw == null) header.customer.flag = 'not on the form';
+
+    const h = lines.findIndex(isHeading);
+    const notOrder = (reason) => ({ ok: true, error: null, isOrder: false, reason, header, rows: [], notes: [] });
+    if (h < 0) return notOrder('This is not an order form: there is no table with Item and Qty headings, so there is nothing to put in the sheet.');
+
+    const cols = Object.fromEntries(cfg.sheet.columns.map((c) => [c.key, c]));
+    const need = (k) => !cols[k] || cols[k].required !== false;
+    const name = (k) => (cols[k] ? cols[k].name : k);
+    const rows = [];
+    let totalCell = null;
+    for (let i = h + 1; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      const t = line.match(TOTAL);
+      if (t) { totalCell = numCell(t[1], 2, false); break; }
+      if (END.test(line)) break;
+      const n = rows.length + 1;
+      if (n > cfg.input.maxRows) return fail(`That form has more than ${cfg.input.maxRows} item lines. Split it into smaller forms.`);
+      const parts = splitRow(line);
+      if (!parts) {
+        rows.push({ n, raw: line, split: false, cells: {}, held: true, blanks: [], reasons: ['could not split this line into its five columns (item, qty, unit, price, total); one may be missing or smudged'] });
+        continue;
+      }
+      const cells = {
+        item: textCell(parts[0]),
+        qty: numCell(parts[1], cfg.sheet.qtyDecimals, true),
+        unit: textCell(parts[2]),
+        price: numCell(parts[3], 2, false),
+        total: numCell(parts[4], 2, false),
+      };
+      if (cells.unit.value != null && /^[\d.,$]+$/.test(cells.unit.value)) Object.assign(cells.unit, { value: null, flag: `"${clip(cells.unit.raw)}" looks like a number, not a unit; a column may be missing` });
+      if (cells.qty.value != null && cells.price.value != null && cells.total.value != null) {
+        const expect = Math.round(cells.qty.value * Math.round(cells.price.value * 100));
+        if (expect !== Math.round(cells.total.value * 100)) {
+          cells.total.flag = `${cells.qty.raw} × ${money(cells.price.value)} = ${money(expect / 100)}, but the line says ${money(cells.total.value)}`;
+          cells.total.value = null;
+        }
+      }
+      rows.push({ n, raw: line, split: true, cells, held: false, blanks: [], reasons: [] });
+    }
+    if (!rows.length) return notOrder('The form has Item and Qty headings but no item lines under them.');
+
+    const notes = [];
+    const holdAll = [];
+    for (const k of ['date', 'customer']) {
+      if (!header[k].flag) continue;
+      if (need(k)) holdAll.push(`${name(k)}: ${header[k].flag}`);
+      else notes.push(`${name(k)} left blank: ${header[k].flag}.`);
+    }
+    for (const r of rows) {
+      if (!r.split) continue;
+      for (const [k, c] of Object.entries(r.cells)) {
+        if (!c.flag) continue;
+        if (need(k)) r.reasons.push(`${name(k)}: ${c.flag}`);
+        else r.blanks.push(`${name(k)} left blank: ${c.flag}`);
+      }
+    }
+    if (!totalCell) notes.push('No order total on the form, so the line totals were not checked against one.');
+    else if (totalCell.flag) notes.push(`The order total could not be read (${totalCell.flag}), so the line totals were not checked against it.`);
+    else {
+      const missing = rows.filter((r) => !r.split || r.cells.total.value == null && !/ × /.test(r.cells.total.flag || ''));
+      if (missing.length) notes.push(`The order total was not checked: the total on line ${missing.map((r) => r.n).join(', ')} could not be read.`);
+      else {
+        const sum = rows.reduce((a, r) => a + Math.round(parseFloat(r.cells.total.raw.replace(/[$,]/g, '')) * 100), 0);
+        const form = Math.round(totalCell.value * 100);
+        if (sum !== form) {
+          const msg = `Line totals add up to ${money(sum / 100)}, but the form's total says ${money(form / 100)}. A line may be missing or misread.`;
+          notes.push(msg);
+          holdAll.push(msg);
+        }
+      }
+    }
+    for (const r of rows) {
+      r.reasons.push(...holdAll);
+      r.held = r.reasons.length > 0;
+    }
+    return { ok: true, error: null, isOrder: true, reason: null, header, formNo, rows, orderTotal: totalCell, notes, holdAll };
+  }
+
+  function formatDate(iso, fmt) {
+    const [y, m, d] = iso.split('-');
+    return fmt.replace('YYYY', y).replace('MM', m).replace('DD', d);
+  }
+  const fmtNum = (n, max) => (Number.isInteger(n) ? String(n) : n.toFixed(max).replace(/0+$/, '').replace(/\.$/, ''));
+  // A cell that starts like a formula is written as text, so the sheet never runs it.
+  const safe = (s) => (/^[=+\-@]/.test(s) ? "'" + s : s);
+
+  /** The sheet rows: only rows with no flagged required cell are added. */
+  function toSheet(r, cfg = CFG) {
+    const columns = cfg.sheet.columns.map((c) => c.name);
+    if (!r.isOrder) return { columns, added: [], held: [] };
+    const cell = (row, k) => (k === 'date' || k === 'customer' ? r.header[k] : row.cells[k]);
+    const fmt = (k, v) => {
+      if (v == null) return '';
+      if (k === 'date') return formatDate(v, cfg.sheet.dateFormat);
+      if (k === 'qty') return fmtNum(v, cfg.sheet.qtyDecimals);
+      if (k === 'price' || k === 'total') return v.toFixed(cfg.sheet.moneyDecimals);
+      return safe(v);
+    };
+    const added = r.rows.filter((x) => !x.held).map((x) => cfg.sheet.columns.map((c) => fmt(c.key, cell(x, c.key).value)));
+    const held = r.rows.filter((x) => x.held).map((x) => ({ n: x.n, raw: x.raw, reasons: x.reasons }));
+    return { columns, added, held };
+  }
+
+  function toCSV(columns, rows) {
+    const esc = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+    return [columns, ...rows].map((r) => r.map((v) => esc(String(v))).join(',')).join('\n');
+  }
+
+  /** The note a person gets when something is held, refused or unchecked. Null when all is clean. */
+  function reviewNote(r, cfg = CFG) {
+    if (r.error) return null;
+    const to = cfg.review.email;
+    if (!r.isOrder) return { to, subject: 'Scan needs a person: not read as an order form', body: `${r.reason}\nNothing was added to the sheet.` };
+    const held = r.rows.filter((x) => x.held);
+    const blanks = r.rows.flatMap((x) => x.blanks.map((b) => `Line ${x.n}: ${b}`));
+    if (!held.length && !r.notes.length && !blanks.length) return null;
+    const form = r.formNo ? `Order form No. ${r.formNo}` : 'Order form';
+    const who = [r.header.customer.value || r.header.customer.raw || 'customer unreadable', r.header.date.value || r.header.date.raw || 'date unreadable'].join(', ');
+    const body = [`${form} (${who})`, ''];
+    if (held.length) {
+      body.push(`${held.length} line${held.length === 1 ? '' : 's'} held, not added. Please check the paper form:`);
+      for (const m of r.holdAll) body.push(`• Every line: ${m}`);
+      for (const x of held) {
+        const own = x.reasons.filter((m) => !r.holdAll.includes(m));
+        if (own.length || !r.holdAll.length) body.push(`• Line ${x.n}: "${clip(x.raw.replace(/\s+/g, ' '), 70)}"`, ...own.map((m) => `    ${m}`));
+      }
+    }
+    for (const b of blanks) body.push(`• ${b}`);
+    for (const n of r.notes.filter((n) => !r.holdAll.includes(n))) body.push(`• ${n}`);
+    const added = r.rows.length - held.length;
+    body.push('', `${added} other line${added === 1 ? ' was' : 's were'} added to the sheet.`);
+    return { to, subject: `${form} needs a person: ${held.length} line${held.length === 1 ? '' : 's'} held`, body: body.join('\n') };
+  }
+
+  window.Sample = { readOrder, toSheet, toCSV, reviewNote, formatDate };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Scanned text into a spreadsheet · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = CFG.reader.model;
+
+  const docs = CFG.sampleData.documents;
+  for (const d of Object.values(docs)) d.text = d.text.replaceAll('{business}', CFG.business.name);
+  for (const [key, d] of Object.entries(docs)) {
+    const b = h('button', { type: 'button', dataset: { doc: key }, textContent: d.label, onclick: () => { $('#doc').value = d.text; run(); } });
+    if (key === 'smudged') b.setAttribute('data-demo', '');
+    $('#examples').append(b);
+  }
+
+  function showError(msg) {
+    $('#error').textContent = msg;
+    $('#error').hidden = !msg;
+  }
+  function clearOut() {
+    showError('');
+    $('#result').hidden = true;
+    $('#out-empty').hidden = false;
+  }
+
+  function outbox(el, label, text) {
+    el.replaceChildren(h('span', { className: 'tag', textContent: label }), h('pre', { textContent: text }));
+    el.hidden = false;
+  }
+
+  function renderSheet(r) {
+    const cols = CFG.sheet.columns;
+    const formCol = (k) => (k === 'date' || k === 'customer' ? ' form-col' : '');
+    $('#sheet thead').replaceChildren(h('tr', {}, h('th', { textContent: 'Line' }), h('th', { textContent: 'Status' }), ...cols.map((c) => h('th', { className: formCol(c.key).trim(), textContent: c.name }))));
+    // On a phone, the two per-form columns are shown once above the table instead of on every row.
+    $('#every').replaceChildren('Every row: ', ...cols.filter((c) => formCol(c.key)).flatMap((c, i) => {
+      const cell = r.header[c.key];
+      const shown = cell.flag ? cell.raw || '(blank)' : c.key === 'date' ? S.formatDate(cell.value, CFG.sheet.dateFormat) : cell.value;
+      return [i ? ' · ' : '', c.name + ' ', h('span', { className: cell.flag ? 'flag' : '', textContent: shown })];
+    }));
+    $('#sheet tbody').replaceChildren(...r.rows.map((x) => {
+      const status = h('td', {}, h('span', { className: 'pill ' + (x.held ? 'held' : 'add'), textContent: x.held ? 'held' : 'add' }));
+      const lead = [h('td', { className: 'num', textContent: String(x.n) }), status];
+      if (!x.split) return h('tr', { className: 'held' }, ...lead, h('td', { className: 'flag raw', colSpan: cols.length, textContent: x.raw, title: x.reasons[0] }));
+      return h('tr', { className: x.held ? 'held' : '' }, ...lead, ...cols.map((c) => {
+        const cell = c.key === 'date' || c.key === 'customer' ? r.header[c.key] : x.cells[c.key];
+        const shown = cell.flag ? cell.raw || '(blank)' : c.key === 'date' ? S.formatDate(cell.value, CFG.sheet.dateFormat) : cell.raw;
+        const num = ['qty', 'price', 'total'].includes(c.key);
+        return h('td', { className: [cell.flag ? 'flag' : '', num ? 'num' : '', formCol(c.key)].join(' ').replace(/\s+/g, ' ').trim(), textContent: shown, title: cell.flag || '' });
+      }));
+    }));
+  }
+
+  function run() {
+    clearOut();
+    const r = S.readOrder($('#doc').value);
+    if (r.error) return showError(r.error);
+    const note = S.reviewNote(r);
+    $('#out-empty').hidden = true;
+    $('#result').hidden = false;
+    $('#rows-out').hidden = true;
+    $('#note-out').hidden = true;
+
+    if (!r.isOrder) {
+      $('#summary').textContent = 'Refused. Nothing would be added to the sheet.';
+      $('#refused').textContent = r.reason;
+      $('#refused').hidden = false;
+      $('#sheet-box').hidden = true;
+    } else {
+      $('#refused').hidden = true;
+      $('#sheet-box').hidden = false;
+      const sh = S.toSheet(r);
+      const who = [r.formNo ? `Form No. ${r.formNo}` : 'Order form', r.header.customer.value, r.header.date.value].filter(Boolean).join(' · ');
+      $('#summary').replaceChildren(h('span', { textContent: who }), h('strong', { textContent: `${plural(r.rows.length, 'item line')} read: ${sh.added.length} would be added, ${sh.held.length} held for a person.` }));
+      renderSheet(r);
+      const flags = [
+        ...r.holdAll.map((m) => `Every line held. ${m}`),
+        ...r.rows.flatMap((x) => [...x.reasons.filter((m) => !r.holdAll.includes(m)).map((m) => `Line ${x.n}, ${m}`), ...x.blanks.map((b) => `Line ${x.n}: ${b}`)]),
+        ...r.notes.filter((n) => !r.holdAll.includes(n)),
+      ];
+      $('#flags').replaceChildren(...[...new Set(flags)].map((f) => h('li', { textContent: f })));
+      $('#flags-box').hidden = flags.length === 0;
+      if (sh.added.length) {
+        outbox($('#rows-out'), `${plural(sh.added.length, 'row')} that would be added to ${CFG.sheet.system} · ${CFG.sheet.file} › ${CFG.sheet.tab}`, S.toCSV(sh.columns, sh.added));
+      }
+    }
+    if (note) outbox($('#note-out'), `Review note that would be sent to ${CFG.review.to} (${CFG.review.email})`, `Subject: ${note.subject}\n\n${note.body}`);
+    if (window.innerWidth < 900) $('#out-h').scrollIntoView({ block: 'start' });
+  }
+
+  function readFile(file) {
+    if (!file) return;
+    clearOut();
+    const isText = file.type === 'text/plain' || /\.txt$/i.test(file.name);
+    if (!isText) return showError(`Can't read this file type (${file.name.slice(0, 60)}). This sample reads the text of a scan (.txt). In the live build, ${CFG.reader.model} reads the scan image itself.`);
+    if (file.size > CFG.input.maxFileKb * 1024) return showError(`That file is too big (${Math.round(file.size / 1024)} KB). Use one form, up to ${CFG.input.maxFileKb} KB.`);
+    const fr = new FileReader();
+    fr.onload = () => { $('#doc').value = String(fr.result); };
+    fr.onerror = () => showError("Can't read this file. Paste the text instead.");
+    fr.readAsText(file);
+  }
+
+  $('#read').addEventListener('click', run);
+  $('#file').addEventListener('change', (e) => { readFile(e.target.files[0]); e.target.value = ''; });
+  const drop = $('#drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); readFile(e.dataTransfer.files[0]); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
+})();
+</script>
+</body>
+</html>

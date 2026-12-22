@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Granite Peak Signs" },
+  colors: { accent: "#1e3a8a" },
+  tools: ["n8n", "HubSpot", "Google Sheets", "Slack"],
+  crm: "HubSpot",
+  timeZone: "America/Denver",
+  forecast: { months: 3, baselineMonths: 6 },
+  // Chance of winning at each open stage. hubspot is the stage's internal ID in your pipeline.
+  stages: [
+    { name: "Qualified", chance: 0.10, hubspot: "qualifiedtobuy" },
+    { name: "Site survey", chance: 0.25, hubspot: "appointmentscheduled" },
+    { name: "Proposal sent", chance: 0.40, hubspot: "presentationscheduled" },
+    { name: "Negotiation", chance: 0.60, hubspot: "decisionmakerboughtin" },
+    { name: "Verbal yes", chance: 0.85, hubspot: "contractsent" }
+  ],
+  closedStages: ["closedwon", "closedlost"],
+  whatIf: { min: 50, max: 150, step: 10 },
+  slack: { channel: "#sales", when: "Mondays at 8:00 AM" },
+  sheet: { system: "Google Sheets", file: "Sales forecast", tab: "Weekly" },
+  sampleData: {
+    // Open deals. closeIn is days from today, so the sample stays current. Amounts in dollars.
+    deals: [
+      { name: "Ridgeback Coffee", item: "Storefront channel letters", stage: "Proposal sent", amount: 8400, closeIn: 9 },
+      { name: "Larch Street Dental", item: "Lobby wall sign", stage: "Verbal yes", amount: 2900, closeIn: 4 },
+      { name: "Kestrel Valley Schools", item: "Gym banners", stage: "Negotiation", amount: 6200, closeIn: 18 },
+      { name: "Pinewood Credit Union", item: "Monument sign", stage: "Site survey", amount: 24500, closeIn: 40 },
+      { name: "Halverson Auto Body", item: "Pylon sign refresh", stage: "Qualified", amount: 15800, closeIn: 75 },
+      { name: "Brightwell Clinic", item: "Wayfinding package", stage: "Proposal sent", amount: 11200, closeIn: 33 },
+      { name: "Copper Kettle Diner", item: "LED window sign", stage: "Negotiation", amount: 4700, closeIn: -9 },
+      { name: "Summit Trail Outfitters", item: "Window graphics", stage: "Verbal yes", amount: 1850, closeIn: 12 },
+      { name: "Mesa Vista Apartments", item: "Entrance sign", stage: "Site survey", amount: 18900, closeIn: 52 },
+      { name: "Ironhorse Brewing", item: "Taproom menu boards", stage: "Proposal sent", amount: 3600, closeIn: 21 },
+      { name: "Alder & Finch Law", item: "Door vinyl and lobby letters", stage: "Qualified", amount: 2400, closeIn: 26 },
+      { name: "Northgate Logistics", item: "Van wraps, six vans", stage: "Negotiation", amount: 21000, closeIn: 47 },
+      { name: "Bluebird Bakery", item: "Blade sign", stage: "Verbal yes", amount: 1600, closeIn: -3 },
+      { name: "Juniper Ridge Golf Club", item: "Tee signs and course maps", stage: "Site survey", amount: 9800, closeIn: 64 },
+      { name: "Riverside Pediatrics", item: "ADA room signs", stage: "Proposal sent", amount: 3200, closeIn: 15 },
+      { name: "Cobalt Fitness", item: "Wall murals", stage: "Qualified", amount: 7500, closeIn: 88 },
+      { name: "Harbor Point Marina", item: "Dock signs", stage: "Negotiation", amount: 5400, closeIn: 58 },
+      { name: "Oakmont Community Church", item: "LED message board", stage: "Proposal sent", amount: 16500, closeIn: 70 },
+      { name: "Fernhill Veterinary", item: "Monument sign repair", stage: "Verbal yes", amount: 2100, closeIn: 7 },
+      { name: "Granary Market", item: "Aisle signs", stage: "Site survey", amount: 6900, closeIn: 35 },
+      { name: "Westbrook Hotel", item: "Exterior letters", stage: "Qualified", amount: 32000, closeIn: 110 },
+      { name: "Elm City Realty", item: "Yard signs, 200", stage: "Negotiation", amount: 3800, closeIn: 11 },
+      { name: "Sagebrush Café", item: "Patio banners", stage: "Qualified", amount: 900, closeIn: 19 },
+      { name: "Highline Chiropractic", item: "Channel letters", stage: "Proposal sent", amount: 7300, closeIn: 44 },
+      { name: "Tamarack Library", item: "Donor wall", stage: "Site survey", amount: 12600, closeIn: 95 },
+      { name: "Crestview Storage", item: "Pylon panels", stage: "Verbal yes", amount: 4200, closeIn: 29 },
+      { name: "Maple Hollow Farms", item: "Trade show booth", stage: "Proposal sent", amount: null, closeIn: 38 },
+      { name: "Quarry Lane Pizza", item: "Menu boards", stage: "Negotiation", amount: 2700, closeIn: -21 },
+      { name: "Stonegate HOA", item: "Entrance monument", stage: "Qualified", amount: 14500, closeIn: 61 },
+      { name: "Aspen Grove Dental Group", item: "Signs for two offices", stage: "Proposal sent", amount: 19800, closeIn: 82 }
+    ],
+    // Won revenue for the 12 months before this one: from pipeline deals, and other (repeat and walk-in orders).
+    history: [
+      { monthsAgo: 12, pipeline: 41200, other: 9800 }, { monthsAgo: 11, pipeline: 38600, other: 10400 },
+      { monthsAgo: 10, pipeline: 45900, other: 11900 }, { monthsAgo: 9, pipeline: 52300, other: 12600 },
+      { monthsAgo: 8, pipeline: 49800, other: 11200 }, { monthsAgo: 7, pipeline: 56100, other: 13100 },
+      { monthsAgo: 6, pipeline: 60400, other: 12800 }, { monthsAgo: 5, pipeline: 58200, other: 12100 },
+      { monthsAgo: 4, pipeline: 51700, other: 11600 }, { monthsAgo: 3, pipeline: 47300, other: 10900 },
+      { monthsAgo: 2, pipeline: 53900, other: 12300 }, { monthsAgo: 1, pipeline: 44800, other: 9700 }
+    ]
+  }
+};
+</script>
+<title>Sales forecast from the pipeline · Working sample</title>
+<style>
+:root { --accent: #1e3a8a; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --warn: #7a4b00; --past: #9aa4ae; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 16px 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 64ch; }
+.stack > * + * { margin-top: 16px; }
+.grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.facts div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.facts .n { display: block; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.facts .l { font-size: 13px; color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+.whatif { margin: 0 0 12px; }
+.whatif label { display: block; font-weight: 600; font-size: 14px; }
+.whatif input { width: 100%; accent-color: var(--accent); margin: 6px 0 2px; }
+.whatif .note { font-size: 13px; color: var(--muted); margin: 0; }
+#chart svg { display: block; width: 100%; max-width: 640px; height: auto; }
+#chart .grid line { stroke: var(--line); }
+#chart text { fill: var(--muted); font-size: 9px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#chart text.now-label { fill: var(--ink); font-weight: 600; }
+#chart .divider { stroke: #c9ced4; stroke-dasharray: 3 3; }
+#chart rect.bar.past { fill: var(--past); }
+#chart rect.bar.base { fill: color-mix(in srgb, var(--accent) 30%, #fff); }
+#chart rect.bar.deals { fill: var(--accent); }
+#chart g.col:hover rect.bar { opacity: .8; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: 8px 0 0; padding: 0; list-style: none; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.legend i.past { background: var(--past); }
+.legend i.base { background: color-mix(in srgb, var(--accent) 30%, #fff); }
+.legend i.deals { background: var(--accent); }
+.table-scroll { overflow-x: auto; }
+.table-scroll th, .table-scroll td { overflow-wrap: normal; }
+#table td.month { white-space: nowrap; }
+.outbox .table-scroll td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-top: 1px solid var(--line); }
+thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); border-top: 0; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td .sub { display: block; font-size: 12px; color: var(--muted); }
+tr.total td { font-weight: 600; }
+#deals { min-width: 560px; }
+#deals tr.stale td { background: #fff4d6; }
+#deals tr.out td { color: var(--muted); }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.stale { color: var(--warn); }
+.pill.out { color: var(--muted); }
+#method ol { margin: 0; padding-left: 20px; }
+#method li + li { margin-top: 6px; }
+#method .promise { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: #f4f6fb; font-size: 15px; }
+ul.out { margin: 0; padding-left: 20px; font-size: 14px; }
+ul.out li + li { margin-top: 4px; }
+#stale { color: var(--warn); }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; min-width: 0; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Sales forecast from the pipeline</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A weekly estimate of the next three months' sales, worked out from the open deals in the CRM and from past months' won revenue. Each step of the sum is shown. It is a method, not a promise.</p>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="in-h">
+      <h2 id="in-h">This week's data</h2>
+      <div class="facts" id="facts"></div>
+      <button type="button" class="primary" id="run" data-demo>Run this week's forecast</button>
+    </section>
+
+    <div id="result" class="stack" data-result hidden aria-live="polite">
+      <section class="card" aria-labelledby="f-h">
+        <h2 id="f-h">Forecast for the next three months</h2>
+        <div class="whatif">
+          <label for="rate" id="rate-label"></label>
+          <input type="range" id="rate">
+          <p class="note">What-if only. The saved rows and the Slack summary always use the usual stage chances.</p>
+        </div>
+        <div id="chart"></div>
+        <ul class="legend">
+          <li><i class="past"></i>Won, past months</li>
+          <li><i class="base"></i>Baseline (other won revenue)</li>
+          <li><i class="deals"></i>Open deals, weighted</li>
+        </ul>
+        <h3>The numbers</h3>
+        <div class="table-scroll">
+          <table id="table">
+            <thead><tr><th>Month</th><th class="num">Forecast</th><th class="num">From deals</th><th class="num">Baseline</th><th class="num">If every deal won</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="m-h">
+        <h2 id="m-h">How it is worked out</h2>
+        <div id="method"></div>
+      </section>
+
+      <section class="card" aria-labelledby="o-h">
+        <h2 id="o-h">Left out of the totals</h2>
+        <h3>Stale: close date has passed</h3>
+        <ul class="out" id="stale"></ul>
+        <h3>Not in the three months, or missing data</h3>
+        <ul class="out" id="other"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="d-h">
+        <h2 id="d-h">Open deals</h2>
+        <div class="table-scroll">
+          <table id="deals">
+            <thead><tr><th>Deal</th><th>Stage</th><th class="num">Amount</th><th>Expected close</th><th class="num">Counts as</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid2">
+        <section id="slack-out" class="outbox" aria-label="Slack summary"></section>
+        <section id="rows-out" class="outbox" aria-label="Forecast rows"></section>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run this every week on your own pipeline and sales history.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = (n) => String(n).padStart(2, '0');
+  const addDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
+  const addMonths = (key, n) => { const d = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1 + n, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; };
+  const monthLabel = (key, long = true) => MONTHS[+key.slice(5, 7) - 1] + (long ? ' ' + key.slice(0, 4) : '');
+  const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+  const pct = (x) => Math.round(x * 100) + '%';
+  const clip = (s, n = 80) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const tidy = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  function validDate(s) {
+    const m = String(s ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? m[0] : null;
+  }
+  const num = (v) => {
+    if (v == null || String(v).trim() === '') return null;
+    const n = Number(String(v).replace(/[$,\s]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  };
+
+  /** The sample's deals with real close dates, counted from `today`. */
+  function sampleDeals(cfg, today) {
+    return cfg.sampleData.deals.map((d) => ({ name: d.name, item: d.item, stage: d.stage, amount: d.amount, closeDate: addDays(today, d.closeIn) }));
+  }
+  /** The sample's won-revenue history, as month keys counted back from `today`. */
+  function sampleHistory(cfg, today) {
+    return cfg.sampleData.history.map((h) => ({ month: addMonths(today.slice(0, 7), -h.monthsAgo), pipeline: h.pipeline, other: h.other }));
+  }
+
+  /**
+   * The forecast for the next full months: each open deal at its stage chance (times the what-if
+   * factor, capped at 100%) in its close month, plus the trailing average of won revenue that did
+   * not come from the pipeline. Stale deals and bad rows are left out with a reason.
+   */
+  function forecast(data, opts = {}, cfg = CFG) {
+    const today = opts.today;
+    let factor = Number(opts.factor ?? 1);
+    if (!Number.isFinite(factor) || factor <= 0) factor = 1;
+    factor = Math.min(cfg.whatIf.max / 100, Math.max(cfg.whatIf.min / 100, factor));
+    const thisKey = today.slice(0, 7);
+    const keys = Array.from({ length: cfg.forecast.months }, (_, i) => addMonths(thisKey, i + 1));
+
+    const histMap = new Map();
+    for (const h of data.history || []) {
+      const k = String(h.month ?? '').slice(0, 7);
+      const p = num(h.pipeline), o = num(h.other);
+      if (/^\d{4}-\d{2}$/.test(k)) histMap.set(k, { pipeline: p, other: o });
+    }
+    const history = Array.from({ length: 12 }, (_, i) => addMonths(thisKey, i - 12)).map((key) => {
+      const h = histMap.get(key) || { pipeline: null, other: null };
+      const won = h.pipeline == null && h.other == null ? null : (h.pipeline || 0) + (h.other || 0);
+      return { key, label: monthLabel(key, false), pipeline: h.pipeline, other: h.other, won };
+    });
+    const baseKeys = history.slice(-cfg.forecast.baselineMonths);
+    const baseVals = baseKeys.map((h) => h.other).filter((v) => v != null);
+    const baseline = baseVals.length ? { value: baseVals.reduce((a, v) => a + v, 0) / baseVals.length, months: baseVals.length, from: baseKeys[0].key, to: baseKeys[baseKeys.length - 1].key } : null;
+
+    const months = keys.map((key) => ({ key, label: monthLabel(key), short: monthLabel(key, false), deals: [], weighted: 0, dealsTotal: 0 }));
+    const deals = [];
+    const stale = [], thisMonth = [], later = [], leftOut = [];
+    for (const d of data.deals || []) {
+      const row = { name: clip(tidy(d.name) || '(no name)'), item: clip(tidy(d.item)), stage: clip(tidy(d.stage), 40), amount: num(d.amount), closeDate: validDate(d.closeDate) };
+      const stage = cfg.stages.find((s) => s.name === row.stage);
+      if (row.amount == null || row.amount <= 0) leftOut.push(Object.assign(row, { status: 'out', reason: 'No amount: the deal has no amount in the CRM, so it is not counted.' }));
+      else if (!row.closeDate) leftOut.push(Object.assign(row, { status: 'out', reason: 'No close date: the deal has no expected close date, so it can\'t be placed in a month.' }));
+      else if (!stage) leftOut.push(Object.assign(row, { status: 'out', reason: `Stage not in the forecast: "${row.stage}" has no chance set.` }));
+      else if (row.closeDate < today) stale.push(Object.assign(row, { status: 'stale', reason: `Expected close ${row.closeDate} has passed. Update the date or close the deal.` }));
+      else {
+        const m = months.find((x) => x.key === row.closeDate.slice(0, 7));
+        if (m) {
+          row.chance = Math.min(1, Math.round(stage.chance * factor * 1e6) / 1e6);
+          row.counted = row.amount * row.chance;
+          row.status = 'counted';
+          m.deals.push(row);
+          m.weighted += row.counted;
+          m.dealsTotal += row.amount;
+        } else if (row.closeDate.slice(0, 7) === thisKey) thisMonth.push(Object.assign(row, { status: 'out', reason: 'Due later this month, before the forecast months start.' }));
+        else later.push(Object.assign(row, { status: 'out', reason: `Expected to close after ${months[months.length - 1].label}.` }));
+      }
+      deals.push(row);
+    }
+    deals.sort((a, b) => String(a.closeDate || '9999').localeCompare(String(b.closeDate || '9999')));
+    for (const m of months) {
+      m.baseline = baseline ? baseline.value : 0;
+      m.total = m.weighted + m.baseline;
+      m.allWin = m.dealsTotal + m.baseline;
+    }
+    const ok = Boolean(baseline);
+    const error = ok ? null : `There is no won-revenue history for the last ${cfg.forecast.baselineMonths} months, so there is no baseline. The forecast was not worked out.`;
+    return { ok, error, today, factor, months, history, baseline, deals, stale, thisMonth, later, leftOut };
+  }
+
+  const names = (list, n = 4) => list.slice(0, n).map((d) => d.name).join(', ') + (list.length > n ? ` and ${list.length - n} more` : '');
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  /** The weekly message for the team. Always says it is an estimate. */
+  function slackSummary(f, cfg = CFG) {
+    if (!f.ok) return `Weekly sales forecast for ${cfg.business.name} was not worked out. ${f.error}`;
+    const lines = [`Weekly sales forecast for ${cfg.business.name}, run ${f.today}`];
+    for (const m of f.months) {
+      const deals = Math.round(m.weighted), base = Math.round(m.baseline);
+      lines.push(`• ${m.label}: ${money(deals + base)} (open deals ${money(deals)} + baseline ${money(base)}, ${plural(m.deals.length, 'deal')})`);
+    }
+    if (f.stale.length) lines.push(`• ${plural(f.stale.length, 'deal')} left out: their close date has passed. Please update them in ${cfg.crm}: ${names(f.stale)}`);
+    if (f.leftOut.length) lines.push(`• ${plural(f.leftOut.length, 'deal')} left out for missing data: ${names(f.leftOut)}`);
+    const outside = f.thisMonth.length + f.later.length;
+    if (outside) lines.push(`• ${plural(outside, 'deal')} close outside these three months and are not in the totals.`);
+    lines.push(`Method: each open deal × its stage's chance of winning, plus the ${f.baseline.months}-month average of won revenue that didn't come from the pipeline. A weighted estimate, not a promise.`);
+    return lines.join('\n');
+  }
+
+  /** One row per forecast month, for the sheet. */
+  function forecastRows(f, cfg = CFG) {
+    if (!f.ok) return [];
+    return f.months.map((m) => {
+      const fromDeals = Math.round(m.weighted), base = Math.round(m.baseline);
+      return { run_date: f.today, month: m.key, from_deals: fromDeals, baseline: base, forecast: fromDeals + base, deals_counted: m.deals.length, stale_deals: f.stale.length, method: `stage-weighted pipeline + ${f.baseline.months}-month baseline` };
+    });
+  }
+
+  window.Sample = { sampleDeals, sampleHistory, forecast, slackSummary, forecastRows, money, pct, monthLabel };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const svg = (tag, attrs = {}, ...kids) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const money = S.money;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Sales forecast from the pipeline · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: CFG.timeZone });
+  let data = null;
+  let base = null;
+
+  const sd = CFG.sampleData;
+  const fact = (n, l) => h('div', {}, h('span', { className: 'n', textContent: n }), h('span', { className: 'l', textContent: l }));
+  $('#facts').replaceChildren(
+    fact(String(sd.deals.length), `open deals in ${CFG.crm}`),
+    fact(money(sd.deals.reduce((a, d) => a + (Number(d.amount) || 0), 0)), 'open pipeline, before weighting'),
+    fact(String(sd.history.length), 'past months of won revenue'),
+    fact(String(CFG.stages.length), 'stages, each with a chance of winning'));
+
+  const rate = $('#rate');
+  Object.assign(rate, { min: CFG.whatIf.min, max: CFG.whatIf.max, step: CFG.whatIf.step, value: 100 });
+
+  function chart(f) {
+    const W = 360, H = 210, L = 34, R = 6, T = 14, B = 26;
+    const cols = [...f.history.map((x) => ({ kind: 'past', label: x.label, key: x.key, won: x.won })),
+      ...f.months.map((m) => ({ kind: 'next', label: m.short, key: m.key, base: m.baseline, deals: m.weighted }))];
+    const maxV = Math.max(...cols.map((c) => (c.kind === 'past' ? c.won || 0 : c.base + c.deals)), 1);
+    const step = maxV > 60000 ? 20000 : 10000;
+    const top = Math.ceil(maxV / step) * step;
+    const y = (v) => T + (H - T - B) * (1 - v / top);
+    const slot = (W - L - R) / (cols.length + 0.6);
+    const bw = Math.max(6, slot * 0.66);
+    const x = (i) => L + slot * (i + (i >= f.history.length ? 0.6 : 0)) + (slot - bw) / 2;
+    const g = svg('g', { class: 'grid' });
+    for (let v = 0; v <= top; v += step) {
+      g.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v) }), svg('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v ? `$${v / 1000}k` : '$0'));
+    }
+    const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Won revenue for the past 12 months and the forecast for the next 3. The table below has the numbers.' }, g);
+    const divX = L + slot * (f.history.length + 0.3);
+    root.append(svg('line', { class: 'divider', x1: divX, x2: divX, y1: T - 4, y2: H - B }), svg('text', { x: divX + 4, y: T - 4, class: 'now-label' }, 'Forecast →'));
+    cols.forEach((c, i) => {
+      const col = svg('g', { class: 'col' });
+      const lab = c.kind === 'next' || i % 3 === 2;
+      if (c.kind === 'past') {
+        if (c.won != null) col.append(svg('rect', { class: 'bar past', x: x(i), y: y(c.won), width: bw, height: Math.max(0, y(0) - y(c.won)), rx: 2 }));
+        col.append(svg('title', {}, `${S.monthLabel(c.key)}: won ${c.won == null ? 'no data' : money(c.won)}`));
+      } else {
+        const yb = y(c.base);
+        col.append(svg('rect', { class: 'bar base', x: x(i), y: yb, width: bw, height: Math.max(0, y(0) - yb), rx: 2 }));
+        const yd = y(c.base + c.deals);
+        col.append(svg('rect', { class: 'bar deals', x: x(i), y: yd, width: bw, height: Math.max(0, yb - yd - 2), rx: 2 }));
+        col.append(svg('title', {}, `${S.monthLabel(c.key)}: forecast ${money(Math.round(c.base) + Math.round(c.deals))} = open deals ${money(c.deals)} + baseline ${money(c.base)}`));
+      }
+      if (lab) col.append(svg('text', { x: x(i) + bw / 2, y: H - B + 12, 'text-anchor': 'middle', class: c.kind === 'next' ? 'now-label' : '' }, c.label));
+      root.append(col);
+    });
+    $('#chart').replaceChildren(root);
+  }
+
+  function renderWhatIf() {
+    const factor = Number(rate.value) / 100;
+    $('#rate-label').textContent = `Win rates: ${rate.value}% of the usual stage chances`;
+    const f = S.forecast(data, { today: data.today, factor });
+    chart(f);
+    const rows = f.months.map((m) => {
+      const d = Math.round(m.weighted), b = Math.round(m.baseline);
+      return h('tr', {}, h('td', { className: 'month' }, m.label, h('span', { className: 'sub', textContent: plural(m.deals.length, 'deal') })),
+        h('td', { className: 'num' }, h('strong', { textContent: money(d + b) })),
+        h('td', { className: 'num', textContent: money(d) }), h('td', { className: 'num', textContent: money(b) }),
+        h('td', { className: 'num', textContent: money(m.allWin) }));
+    });
+    const sum = (k) => f.months.reduce((a, m) => a + Math.round(m[k]), 0);
+    rows.push(h('tr', { className: 'total' }, h('td', { className: 'month', textContent: '3 months' }), h('td', { className: 'num', textContent: money(sum('weighted') + sum('baseline')) }),
+      h('td', { className: 'num', textContent: money(sum('weighted')) }), h('td', { className: 'num', textContent: money(sum('baseline')) }), h('td', { className: 'num', textContent: money(sum('allWin')) })));
+    $('#table tbody').replaceChildren(...rows);
+    $('#table tbody').lastChild.dataset.total = 'true';
+    renderDeals(f);
+  }
+
+  function renderDeals(f) {
+    $('#deals tbody').replaceChildren(...f.deals.map((d) => {
+      const stage = CFG.stages.find((s) => s.name === d.stage);
+      const counts = d.status === 'counted'
+        ? h('td', { className: 'num' }, money(d.counted), h('span', { className: 'sub', textContent: `${S.pct(d.chance)} of ${money(d.amount)}` }))
+        : h('td', { className: 'num' }, h('span', { className: 'pill ' + (d.status === 'stale' ? 'stale' : 'out'), textContent: d.status === 'stale' ? 'stale' : 'not counted' }));
+      return h('tr', { className: d.status === 'counted' ? '' : d.status },
+        h('td', {}, d.name, h('span', { className: 'sub', textContent: d.item })),
+        h('td', {}, d.stage, stage ? h('span', { className: 'sub', textContent: S.pct(stage.chance) + ' chance' }) : null),
+        h('td', { className: 'num', textContent: d.amount == null ? '–' : money(d.amount) }),
+        h('td', { textContent: d.closeDate || '–' }),
+        counts);
+    }));
+  }
+
+  function run() {
+    const t = today();
+    data = { today: t, deals: S.sampleDeals(CFG, t), history: S.sampleHistory(CFG, t) };
+    base = S.forecast(data, { today: t });
+    rate.value = 100;
+
+    const ex = CFG.stages.find((s) => s.name === 'Proposal sent') || CFG.stages[0];
+    $('#method').replaceChildren(
+      h('ol', {},
+        h('li', { textContent: `Each open deal counts at its stage's chance of winning, in the month it is expected to close. A $10,000 deal at ${ex.name} (${S.pct(ex.chance)} chance of winning) counts as ${money(10000 * ex.chance)}.` }),
+        h('li', { textContent: `Stage chances: ${CFG.stages.map((s) => `${s.name} ${S.pct(s.chance)}`).join(', ')}.` }),
+        h('li', { textContent: `Some sales never go through the pipeline: repeat and walk-in orders. Over the last ${base.baseline.months} months these averaged ${money(base.baseline.value)} a month, and that baseline is added to every forecast month.` }),
+        h('li', { textContent: `Deals whose close date has passed are left out until someone updates them (${plural(base.stale.length, 'deal')} this week). Deals with no amount or close date are left out too.` }),
+        h('li', { textContent: 'Deals that are not in the pipeline yet are not counted, so the later months usually look lower than they will turn out.' })),
+      h('p', { className: 'promise', textContent: 'This is a method, not a promise. Real months will come in above or below it; the "if every deal won" column shows how wide that can be.' }));
+
+    $('#stale').replaceChildren(...(base.stale.length ? base.stale.map((d) => h('li', { textContent: `${d.name} (${money(d.amount)}, ${d.stage}): ${d.reason}` })) : [h('li', { className: 'muted', textContent: 'None this week.' })]));
+    $('#other').replaceChildren(...[...base.thisMonth, ...base.later, ...base.leftOut].map((d) => h('li', { textContent: `${d.name}${d.amount == null ? '' : ` (${money(d.amount)})`}: ${d.reason}` })));
+
+    $('#slack-out').replaceChildren(h('span', { className: 'tag', textContent: `Slack summary that would be posted to ${CFG.slack.channel}, ${CFG.slack.when}` }), h('pre', { textContent: S.slackSummary(base) }));
+    const rows = S.forecastRows(base);
+    const cols = Object.keys(rows[0]);
+    $('#rows-out').replaceChildren(h('span', { className: 'tag', textContent: `${plural(rows.length, 'row')} that would be saved to ${CFG.sheet.system} · ${CFG.sheet.file} › ${CFG.sheet.tab}` }),
+      h('div', { className: 'table-scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, ...cols.map((c) => h('th', { textContent: c })))),
+        h('tbody', {}, ...rows.map((r) => h('tr', {}, ...cols.map((c) => h('td', { textContent: String(r[c]) }))))))));
+
+    renderWhatIf();
+    $('#result').hidden = false;
+    $('#f-h').scrollIntoView({ block: 'start' });
+  }
+
+  $('#run').addEventListener('click', run);
+  rate.addEventListener('input', () => { if (data) renderWhatIf(); });
+})();
+</script>
+</body>
+</html>

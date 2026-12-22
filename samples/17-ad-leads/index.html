@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Tidewater Kitchen Remodeling" },
+  colors: { accent: "#1e40af" },
+  tools: ["n8n", "Meta", "Google Sheets", "Twilio"],
+  form: {
+    projects: ["Full kitchen remodel", "Cabinets and counters", "Small updates"],
+    starts: ["Within 1 month", "1 to 3 months", "3 months or more"]
+  },
+  duplicateWindowDays: 30,           // same email or phone inside this window = duplicate
+  whatsapp: {
+    from: "whatsapp:+14065550100",
+    countryCode: "1",                // added to 10-digit numbers
+    text: "Hi {first}, this is {business}. Thanks for your request about {project}. When suits you for a 10-minute call? Reply STOP to opt out."
+  },
+  statuses: ["Contacted", "Quoted", "Won"],
+  conversion: { eventName: "Purchase", currency: "USD", actionSource: "system_generated", leadSource: "Google Sheets" },
+  sampleData: {
+    now: "2027-01-11T17:15:00Z",
+    sheet: [
+      { row: 2, received: "2026-12-29T14:02:00Z", lead_id: "", name: "Morgan Ellis", email: "morgan.ellis@example.com", phone: "+14065550147", project: "Cabinets and counters", start: "1 to 3 months", whatsapp_consent: "yes", status: "Quoted", duplicate_of: "", notes: "" },
+      { row: 3, received: "2026-11-20T09:30:00Z", lead_id: "", name: "Casey Hart", email: "casey.hart@example.org", phone: "+14065550163", project: "Small updates", start: "Within 1 month", whatsapp_consent: "no", status: "Contacted", duplicate_of: "", notes: "" },
+      { row: 4, received: "2027-01-08T19:40:00Z", lead_id: "", name: "Jamie Ruiz", email: "jamie.ruiz@example.com", phone: "+14065550171", project: "Full kitchen remodel", start: "3 months or more", whatsapp_consent: "yes", status: "New", duplicate_of: "", notes: "" }
+    ],
+    examples: {
+      consent: { label: "New lead", name: "Riley Chen", email: "riley.chen@example.com", phone: "(406) 555-0142", project: "Full kitchen remodel", start: "Within 1 month", whatsappConsent: true, wonValue: "18500" },
+      noConsent: { label: "No WhatsApp consent", name: "Avery Stone", email: "avery.stone@example.net", phone: "+1 406 555 0158", project: "Cabinets and counters", start: "1 to 3 months", whatsappConsent: false },
+      repeat: { label: "Repeat lead", name: "Morgan Ellis", email: "MORGAN.ELLIS@example.com", phone: "(406) 555-0199", project: "Small updates", start: "Within 1 month", whatsappConsent: true }
+    }
+  }
+};
+</script>
+<title>Ad-form leads to WhatsApp and conversion events · Working sample</title>
+<style>
+:root { --accent: #1e40af; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .span2 { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; min-width: 0; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.demo { margin: 0 0 16px; }
+.demo button { font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.note.warn { border-color: #fedf89; background: #fffcf5; }
+.note.warn .tag { color: #93370d; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.summary { margin: 0; padding: 4px 0 4px 12px; border-left: 4px solid var(--accent); font-weight: 600; }
+.status-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.status-buttons button { flex: 1 1 auto; }
+.status-buttons button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 45%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); padding-right: 8px; }
+table.sheet { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.sheet th, table.sheet td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); }
+table.sheet th { font-size: 13px; color: var(--muted); font-weight: 600; }
+#event pre { font-size: 12.5px; }
+table.sheet .sub { display: block; color: var(--muted); font-size: 13px; }
+table.sheet tr.new td { background: color-mix(in srgb, var(--accent) 8%, #fff); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Ad-form leads to WhatsApp and conversion events</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A lead fills in the ad's form. It is checked for duplicates, saved as a sheet row, and gets a WhatsApp message if they agreed to one. When the job is won, a conversion event goes back to the ad platform, with email and phone hashed first.</p>
+  <p class="demo"><button type="button" data-demo>Run the example: new lead, then won</button></p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">Lead from the ad form</h2>
+      <div class="chips" id="chips">Examples:</div>
+      <form id="lead" novalidate autocomplete="off">
+        <div class="field">
+          <label for="f-name">Full name</label>
+          <input id="f-name" name="name" aria-describedby="err-name">
+          <p id="err-name" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-email">Email</label>
+            <input id="f-email" name="email" type="email" inputmode="email" aria-describedby="err-email">
+            <p id="err-email" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-phone">Phone <span class="opt">(optional)</span></label>
+            <input id="f-phone" name="phone" type="tel" inputmode="tel" aria-describedby="err-phone">
+            <p id="err-phone" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-project">What's the project?</label>
+            <select id="f-project" name="project" aria-describedby="err-project"></select>
+            <p id="err-project" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-start">When to start? <span class="opt">(optional)</span></label>
+            <select id="f-start" name="start" aria-describedby="err-start"></select>
+            <p id="err-start" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="check" for="f-consent"><input type="checkbox" id="f-consent" name="whatsappConsent"> <span>Yes, message me on WhatsApp about my request.</span></label>
+        </div>
+        <button type="submit" id="add" class="primary">Send lead</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">What happens</h2>
+      <p id="res-empty" class="muted">Send a lead to see the sheet row, the duplicate check and the WhatsApp message.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <p id="summary" class="summary" data-result></p>
+        <div id="dup" class="note"></div>
+        <div id="row" class="outbox"></div>
+        <div id="wa"></div>
+        <div id="status-card" class="note">
+          <span class="tag">Later: the sales team updates the status</span>
+          <p id="status-for"></p>
+          <div class="field" style="margin:12px 0 0">
+            <label for="value">Job value for Won (USD)</label>
+            <input id="value" inputmode="decimal" aria-describedby="status-error">
+          </div>
+          <div class="status-buttons" id="status-buttons"></div>
+          <p id="status-error" class="error" role="alert" hidden></p>
+        </div>
+        <div id="update" class="outbox" hidden></div>
+        <div id="event" class="outbox" hidden></div>
+      </div>
+    </section>
+
+    <section class="card span2" aria-labelledby="sheet-h">
+      <h2 id="sheet-h">Lead sheet</h2>
+      <p class="muted" id="sheet-line"></p>
+      <div style="overflow-x:auto">
+        <table class="sheet" id="sheet">
+          <thead><tr><th scope="col">#</th><th scope="col">Lead</th><th scope="col">Received and status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own lead forms, sheet, WhatsApp number and ad account.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const LIMITS = { name: 100, email: 254, phone: 30 };
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max.toLocaleString('en-US')}.`;
+  const fmtDate = (iso) => { const d = new Date(iso); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  const fmtMoney = (n, cur) => (cur === 'USD' ? '$' : cur + ' ') + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+  /** Phone to E.164 (+14065550142), or null if it isn't one. */
+  function normalizePhone(raw, cfg = CFG) {
+    const s = clean(raw);
+    if (!s || s.length > LIMITS.phone || !/^\+?[\d\s().-]+$/.test(s)) return null;
+    const d = s.replace(/\D/g, '');
+    if (s.startsWith('+')) {
+      if (d.startsWith('1')) return d.length === 11 && !/^[01]/.test(d.slice(1)) ? '+' + d : null;
+      return d.length >= 8 && d.length <= 15 && d[0] !== '0' ? '+' + d : null;
+    }
+    if (d.length === 10 && !/^[01]/.test(d)) return '+' + cfg.whatsapp.countryCode + d;
+    if (d.length === 11 && d[0] === '1' && !/^[01]/.test(d.slice(1))) return '+' + d;
+    return null;
+  }
+  const showPhone = (e) => (e && e.startsWith('+1') && e.length === 12 ? `+1 ${e.slice(2, 5)} ${e.slice(5, 8)} ${e.slice(8)}` : e);
+
+  /** Check a lead from the form. Returns { ok, errors, lead }. */
+  function validateLead(input, cfg = CFG) {
+    const v = {};
+    for (const k of ['name', 'email', 'phone', 'project', 'start', 'leadId']) v[k] = clean(input?.[k]);
+    const errors = {};
+    if (!v.name) errors.name = 'Enter a name.';
+    else if (v.name.length > LIMITS.name) errors.name = tooLong('Name', v.name.length, LIMITS.name);
+    if (!v.email) errors.email = 'Enter an email address.';
+    else if (v.email.length > LIMITS.email || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v.email) || !/\.[^\s@.]{2,}$/.test(v.email))
+      errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    let phone = '';
+    if (v.phone) {
+      phone = normalizePhone(v.phone, cfg);
+      if (!phone) errors.phone = "That phone number doesn't look right. Use 10 digits, like (406) 555-0142, or +country code and number.";
+    }
+    if (!cfg.form.projects.includes(v.project)) errors.project = 'Choose the project.';
+    if (v.start && !cfg.form.starts.includes(v.start)) errors.start = 'Choose from the list.';
+    const ok = Object.keys(errors).length === 0;
+    const consent = input?.whatsappConsent === true || /^(yes|true|1|on)$/i.test(clean(input?.whatsappConsent));
+    return { ok, errors, lead: ok ? { ...v, email: v.email.toLowerCase(), phone, whatsappConsent: consent } : null };
+  }
+
+  /** Same email or phone in the sheet: the latest match inside the window, or a note about an older one. */
+  function findDuplicate(lead, sheet, nowIso, cfg = CFG) {
+    const now = Date.parse(nowIso);
+    const hits = [];
+    for (const r of sheet) {
+      const email = clean(r.email).toLowerCase() === lead.email;
+      const phone = Boolean(lead.phone) && normalizePhone(r.phone, cfg) === lead.phone;
+      if (!email && !phone) continue;
+      hits.push({ r, email, phone, days: Math.floor((now - Date.parse(r.received)) / 864e5) });
+    }
+    hits.sort((a, b) => a.days - b.days);
+    const within = hits.find((x) => x.days <= cfg.duplicateWindowDays);
+    const ago = (d) => (d <= 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
+    if (within) {
+      const what = within.email && within.phone ? 'email and phone' : within.email ? 'email' : 'phone';
+      return { duplicate: { row: within.r.row, name: within.r.name, reason: `Same ${what} as row ${within.r.row} (${within.r.name}), ${ago(within.days)}.` }, note: '' };
+    }
+    if (hits.length) {
+      const o = hits[0];
+      return { duplicate: null, note: `Seen before as row ${o.r.row}, ${ago(o.days)}: outside the ${cfg.duplicateWindowDays}-day window, so it counts as a new lead.` };
+    }
+    return { duplicate: null, note: '' };
+  }
+
+  /** Everything that happens when a lead arrives: the row, the duplicate check and the WhatsApp message (or why not). */
+  function planLead(input, sheet, nowIso, cfg = CFG) {
+    const v = validateLead(input, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const lead = v.lead;
+    const { duplicate, note } = findDuplicate(lead, sheet, nowIso, cfg);
+    const nextRow = sheet.reduce((m, r) => Math.max(m, Number(r.row) || 1), 1) + 1;
+    const row = {
+      row: nextRow, received: nowIso, lead_id: lead.leadId, name: lead.name, email: lead.email, phone: lead.phone,
+      project: lead.project, start: lead.start, whatsapp_consent: lead.whatsappConsent ? 'yes' : 'no',
+      status: 'New', duplicate_of: duplicate ? duplicate.row : '', notes: duplicate ? 'Duplicate. ' + duplicate.reason : note,
+    };
+    let whatsapp;
+    if (duplicate) whatsapp = { send: false, reason: `No WhatsApp: this is a duplicate of row ${duplicate.row}, who is already being followed up. No second message.` };
+    else if (!lead.whatsappConsent) whatsapp = { send: false, reason: 'No WhatsApp: the lead did not tick the WhatsApp box. Call or email instead.' };
+    else if (!lead.phone) whatsapp = { send: false, reason: 'No WhatsApp: there is no phone number on the lead.' };
+    else {
+      const text = cfg.whatsapp.text
+        .replaceAll('{first}', lead.name.split(/\s+/)[0])
+        .replaceAll('{business}', cfg.business.name)
+        .replaceAll('{project}', lead.project.charAt(0).toLowerCase() + lead.project.slice(1));
+      whatsapp = { send: true, from: cfg.whatsapp.from, to: 'whatsapp:' + lead.phone, toShown: showPhone(lead.phone), text };
+    }
+    return { ok: true, lead, duplicate, note, row, whatsapp };
+  }
+
+  /** A status change from the sales team. Won needs the job value and sends a conversion event. */
+  function changeStatus(row, status, value, nowIso, cfg = CFG) {
+    const errors = {};
+    if (!cfg.statuses.includes(status)) errors.status = 'Choose a status.';
+    let amount = '';
+    if (status === 'Won') {
+      const raw = clean(value).replace(/[$,\s]/g, '');
+      if (!/^\d{1,9}(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0) errors.value = 'Enter the job value for a won lead, like 18500.';
+      else amount = Number(raw);
+    }
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return { ok: true, update: { row: row.row, status, value: amount, updated: nowIso }, sendEvent: status === 'Won' };
+  }
+
+  /** What gets hashed: email trimmed and lower-case; phone digits only, with the country code. */
+  function normalizeKeys(row, cfg = CFG) {
+    const email = clean(row.email).toLowerCase();
+    let phone = clean(row.phone).replace(/\D/g, '');
+    if (phone.length === 10) phone = cfg.whatsapp.countryCode + phone;
+    return { email, phone };
+  }
+
+  async function sha256Hex(s) {
+    if (!(globalThis.crypto && crypto.subtle)) throw new Error('SHA-256 is not available here.');
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /** SHA-256 of the normalised email and phone. An empty value stays empty (never hash ''). */
+  async function hashKeys(row, cfg = CFG) {
+    const k = normalizeKeys(row, cfg);
+    return { em: k.email ? await sha256Hex(k.email) : '', ph: k.phone ? await sha256Hex(k.phone) : '' };
+  }
+
+  /** The conversion event for the ad platform. Only hashed keys go in it. */
+  function buildEvent(row, value, hashes, nowIso, cfg = CFG) {
+    const c = cfg.conversion;
+    const user_data = {};
+    if (hashes.em) user_data.em = [hashes.em];
+    if (hashes.ph) user_data.ph = [hashes.ph];
+    if (/^\d+$/.test(String(row.lead_id || ''))) user_data.lead_id = Number(row.lead_id);
+    return {
+      data: [{
+        event_name: c.eventName,
+        event_time: Math.floor(Date.parse(nowIso) / 1000),
+        action_source: c.actionSource,
+        user_data,
+        custom_data: { value, currency: c.currency, event_source: 'crm', lead_event_source: c.leadSource },
+      }],
+    };
+  }
+
+  window.Sample = { normalizePhone, validateLead, findDuplicate, planLead, changeStatus, normalizeKeys, hashKeys, buildEvent, fmtDate, fmtMoney, showPhone };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const NOW = CFG.sampleData.now;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  let sheet = structuredClone(CFG.sampleData.sheet);
+  let current = null; // the row added last
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Ad-form leads · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  $('#sheet-line').textContent = `Today is ${S.fmtDate(NOW)} in this sample. A lead with the same email or phone inside ${CFG.duplicateWindowDays} days is a duplicate.`;
+
+  const options = (sel, items, placeholder) => sel.replaceChildren(h('option', { value: '', textContent: placeholder }), ...items.map((t) => h('option', { value: t, textContent: t })));
+  options($('#f-project'), CFG.form.projects, 'Choose');
+  options($('#f-start'), CFG.form.starts, 'Choose (optional)');
+  const EX = CFG.sampleData.examples;
+  $('#chips').append(...Object.entries(EX).map(([k, ex]) => h('button', { type: 'button', dataset: { fill: k }, textContent: ex.label })));
+  $('#status-buttons').append(...CFG.statuses.map((st) => h('button', { type: 'button', dataset: { status: st }, textContent: st, ariaPressed: 'false' })));
+
+  const form = $('#lead');
+  const FIELDS = ['name', 'email', 'phone', 'project', 'start'];
+
+  function renderSheet() {
+    $('#sheet tbody').replaceChildren(...sheet.map((r) => h('tr', { className: current && r.row === current.row ? 'new' : '' },
+      h('td', { textContent: String(r.row) }),
+      h('td', {}, h('span', { textContent: r.name }), h('span', { className: 'sub', textContent: r.email }), h('span', { className: 'sub', textContent: S.showPhone(r.phone) || 'no phone' })),
+      h('td', {}, h('span', { textContent: S.fmtDate(r.received) }), h('span', { className: 'sub', textContent: r.status + (r.value ? ' · ' + S.fmtMoney(r.value, CFG.conversion.currency) : '') + (r.duplicate_of ? ` · duplicate of ${r.duplicate_of}` : '') })))));
+  }
+
+  const kv = (obj) => h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(obj).map(([k, v]) =>
+    h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) })))));
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      const msg = errors[f];
+      form.elements[f].setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+  }
+
+  function setSummary(extra) {
+    const wa = current.wa;
+    $('#summary').textContent = `Row ${current.row} added${current.duplicate_of ? ' as a duplicate' : ''}. ${wa.send ? 'WhatsApp would be sent.' : 'No WhatsApp.'}${extra ? ' ' + extra : ''}`;
+  }
+
+  function addLead() {
+    const input = { ...Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value])), whatsappConsent: $('#f-consent').checked };
+    const r = S.planLead(input, sheet, NOW);
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) {
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was added or sent.`;
+      $('#form-error').hidden = false;
+      $('#results').hidden = true;
+      $('#res-empty').hidden = false;
+      form.elements[FIELDS.find((f) => r.errors[f])].focus();
+      return false;
+    }
+    $('#form-error').hidden = true;
+    sheet.push(r.row);
+    current = { ...r.row, wa: r.whatsapp };
+
+    const dup = $('#dup');
+    if (r.duplicate) {
+      dup.className = 'note warn';
+      dup.replaceChildren(h('span', { className: 'tag', textContent: 'Duplicate check' }), h('p', { textContent: `Duplicate of row ${r.duplicate.row}. ${r.duplicate.reason}` }));
+    } else {
+      dup.className = 'note';
+      dup.replaceChildren(h('span', { className: 'tag', textContent: 'Duplicate check' }), h('p', { textContent: r.note || `No lead with this email or phone in the last ${CFG.duplicateWindowDays} days.` }));
+    }
+    const { row, ...fields } = r.row;
+    $('#row').replaceChildren(h('span', { className: 'tag', textContent: `Google Sheets row ${row} that would be added` }), kv(fields));
+    const wa = $('#wa');
+    if (r.whatsapp.send) {
+      wa.className = 'outbox';
+      wa.replaceChildren(h('span', { className: 'tag', textContent: `WhatsApp that would be sent to ${r.whatsapp.toShown} (by Twilio)` }), h('pre', { textContent: r.whatsapp.text }));
+    } else {
+      wa.className = 'note';
+      wa.replaceChildren(h('span', { className: 'tag', textContent: 'WhatsApp' }), h('p', { textContent: r.whatsapp.reason }));
+    }
+    $('#status-for').textContent = `For row ${current.row}, ${current.name}. Pick what happened next.`;
+    $('#value').value = '';
+    $('#status-error').hidden = true;
+    for (const b of document.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', 'false');
+    $('#update').hidden = true;
+    $('#event').hidden = true;
+    setSummary('');
+    renderSheet();
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    return true;
+  }
+
+  async function setStatus(status) {
+    if (!current) return;
+    const c = S.changeStatus(current, status, $('#value').value, NOW);
+    if (!c.ok) {
+      $('#status-error').textContent = (c.errors.value || c.errors.status) + ' Nothing was saved or sent.';
+      $('#status-error').hidden = false;
+      $('#value').setAttribute('aria-invalid', c.errors.value ? 'true' : 'false');
+      $('#event').hidden = true;
+      $('#update').hidden = true;
+      return;
+    }
+    $('#status-error').hidden = true;
+    $('#value').setAttribute('aria-invalid', 'false');
+    for (const b of document.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', String(b.dataset.status === status));
+    const target = sheet.find((r) => r.row === current.row);
+    target.status = status;
+    target.value = c.update.value;
+    renderSheet();
+    $('#update').replaceChildren(h('span', { className: 'tag', textContent: `Google Sheets row ${current.row} update that would be saved` }), kv({ status: c.update.status, value: c.update.value, updated: c.update.updated }));
+    $('#update').hidden = false;
+    const ev = $('#event');
+    if (!c.sendEvent) {
+      ev.hidden = true;
+      setSummary(`Status: ${status}.`);
+      return;
+    }
+    try {
+      const hashes = await S.hashKeys(current);
+      const keys = S.normalizeKeys(current);
+      const payload = S.buildEvent(current, c.update.value, hashes, NOW);
+      const how = [`em = SHA-256 of "${keys.email}"`];
+      if (hashes.ph) how.push(`ph = SHA-256 of "${keys.phone}"`);
+      ev.replaceChildren(
+        h('span', { className: 'tag', textContent: 'Conversion event that would be sent to Meta (Conversions API)' }),
+        h('pre', { textContent: JSON.stringify(payload, null, 2) }),
+        h('p', { className: 'muted', style: 'margin:8px 0 0', textContent: `Hashed in this page: ${how.join('; ')}. The plain email and phone are never sent.` }));
+    } catch (e) {
+      ev.replaceChildren(h('span', { className: 'tag', textContent: 'Conversion event that would be sent to Meta' }), h('p', { textContent: `This browser can't hash here (${e.message}) The live build hashes in n8n before sending.` }));
+    }
+    ev.hidden = false;
+    setSummary(`Won: ${S.fmtMoney(c.update.value, CFG.conversion.currency)}. Conversion event ready.`);
+  }
+
+  function fill(key) {
+    const ex = EX[key];
+    for (const f of FIELDS) form.elements[f].value = ex[f] || '';
+    $('#f-consent').checked = Boolean(ex.whatsappConsent);
+    showErrors({});
+    $('#form-error').hidden = true;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (addLead() && window.innerWidth < 780) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => fill(b.dataset.fill)));
+  document.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => setStatus(b.dataset.status)));
+  $('[data-demo]').addEventListener('click', async () => {
+    fill('consent');
+    if (!addLead()) return;
+    $('#value').value = EX.consent.wonValue;
+    await setStatus('Won');
+    $('#results').scrollIntoView({ block: 'start' });
+  });
+
+  renderSheet();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Juniper Lane Bakery", address: "14 Juniper Lane", opens: "7 AM" },
+  colors: { accent: "#6d28d9" },
+  tools: ["n8n", "Claude", "Slack", "WordPress", "Meta"],
+  aiModel: "Claude",
+  approval: { slackChannel: "#content-approvals", approver: "Maya" },
+  // One entry per channel. limit: characters (for the blog, the title).
+  channels: [
+    { id: "blog", name: "Blog post", tool: "WordPress", limit: 70, limitLabel: "The title" },
+    { id: "instagram", name: "Instagram caption", tool: "Meta", limit: 250, limitLabel: "The caption", maxHashtags: 8 },
+    { id: "facebook", name: "Page post", tool: "Meta", limit: 400, limitLabel: "The post" }
+  ],
+  bannedWords: ["healthy", "organic", "cheapest", "best in town", "miracle", "cure"],
+  hashtags: ["#bakery", "#bakedfresh"],
+  // Publishing slots per channel: [day, time] in the business's time zone.
+  schedule: {
+    timeZone: "America/Chicago",
+    timeZoneLabel: "Central Time",
+    minLeadHours: 12,
+    slots: {
+      blog: [["tue", "09:00"], ["fri", "09:00"]],
+      instagram: [["mon", "11:30"], ["wed", "11:30"], ["sat", "10:00"]],
+      facebook: [["tue", "17:00"], ["thu", "17:00"]]
+    }
+  },
+  // {idea}, {Idea}, {business}, {address}, {opens} and {hashtags} are filled in.
+  templates: {
+    blog: { title: "{Idea}", outline: ["Why we're baking {idea}", "What goes into it", "How to enjoy it at home", "When and where to find it at {business}"] },
+    instagram: "Fresh this week at {business}: {idea}. Come by early and say hi! {hashtags}",
+    facebook: "New at {business}: {idea}. We'd love for you to try it. Find us at {address}, open from {opens}."
+  },
+  sampleData: {
+    examples: [
+      { id: "main", label: "Cranberry orange scones", idea: "Cranberry orange scones for the holidays" },
+      { id: "banned", label: "Uses a banned word", idea: "Our healthy new spelt loaf" },
+      { id: "long", label: "A very long idea", idea: "A winter menu: cranberry orange scones, cardamom morning buns, rye chocolate chip cookies, spiced honey cake, and a walnut fig sourdough loaf, all baked daily through New Year" }
+    ],
+    // Posts already in the calendar: the Nth upcoming slot of a channel (0 = the next one).
+    alreadyScheduled: [
+      { channel: "instagram", slot: 0, title: "Holiday opening hours" },
+      { channel: "blog", slot: 1, title: "Behind the scenes: our sourdough starter" }
+    ]
+  }
+};
+</script>
+<title>Content pipeline with approval · Working sample</title>
+<style>
+:root { --accent: #6d28d9; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --ok: #067647; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0 0 6px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; margin-bottom: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { resize: vertical; }
+textarea[readonly] { background: #fafbfc; color: var(--muted); }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button:disabled { cursor: default; opacity: .5; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.ask { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask input { flex: 1 1 200px; }
+.ask button { flex: 0 0 auto; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; margin-top: 12px; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; margin-top: 12px; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.drafts { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .drafts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.draft { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fff; min-width: 0; }
+.draft h3 .muted { font-weight: 400; }
+.draft textarea { min-height: 150px; font-size: 15px; }
+.count { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.count.over { color: var(--bad); font-weight: 600; }
+.flags { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--bad); }
+.flags li::before { content: "⚑ "; }
+.actions { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 10px; }
+.actions .note { grid-column: 1 / -1; order: -1; }
+.actions .approve { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
+.status { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+.status.approved { color: var(--ok); }
+.status.rejected { color: #8a5a00; }
+.draft-error { font-size: 14px; }
+.cal { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .cal { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cal ul { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.cal li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.cal .slot-state { font-size: 13px; color: var(--muted); }
+.cal .slot-state.mine { color: var(--accent); font-weight: 600; }
+#scheduled { margin: 0; padding-left: 18px; font-size: 14px; }
+#scheduled li + li { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Content pipeline with approval</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Type one content idea. You get a blog outline, an Instagram caption and a page post, each checked for length and banned words. Approve or reject each one. Only approved drafts go into the publishing calendar. Here the drafts come from fixed templates; the live version uses an AI model (<span data-bind="model"></span>) to write them.</p>
+
+  <section class="card" aria-labelledby="idea-h">
+    <h2 id="idea-h">Content idea</h2>
+    <div class="chips" id="examples">Examples:</div>
+    <div class="ask">
+      <input id="idea" aria-label="Content idea" placeholder="One line, like: Pumpkin bread is back" autocomplete="off" aria-describedby="idea-error">
+      <button type="button" id="make" class="primary">Make drafts</button>
+    </div>
+    <p id="idea-error" class="error" role="alert" hidden></p>
+    <p class="muted" style="margin:10px 0 0"><button type="button" data-demo>Run the example: draft and approve all three</button></p>
+  </section>
+
+  <section class="card" aria-labelledby="drafts-h">
+    <h2 id="drafts-h">Drafts for approval</h2>
+    <p id="no-drafts" class="muted">Make drafts from an idea to see them here.</p>
+    <div id="drafts" class="drafts"></div>
+    <div id="request-wrap"></div>
+  </section>
+
+  <section class="card" aria-labelledby="cal-h">
+    <h2 id="cal-h">Publishing calendar</h2>
+    <p class="muted" id="tz-note"></p>
+    <div id="cal" class="cal"></div>
+    <div id="scheduled-box" class="outbox">
+      <span class="tag">Scheduled posts that would be created</span>
+      <p id="scheduled-empty" class="muted" style="margin:0">Nothing yet. A draft goes into the calendar only after it's approved.</p>
+      <ol id="scheduled" data-result></ol>
+    </div>
+  </section>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own channels and calendar.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const MAX_IDEA = 200;
+  const MAX_NOTE = 300;
+  const MAX_DRAFT = 5000;
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const STOP = new Set('the and for with our new your from this that are was will into have has its just them they you back here week'.split(' '));
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const strip = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ');
+  const oneLine = (v) => strip(v).replace(/\s+/g, ' ').trim();
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const minutes = (at) => Date.parse(at + ':00Z') / 60000;
+  const weekday = (date) => new Date(date + 'T12:00:00Z').getUTCDay();
+  const addDays = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const pad = (n) => String(n).padStart(2, '0');
+  function fmtSlot(at) {
+    const d = new Date(at.slice(0, 10) + 'T12:00:00Z');
+    const hr = Number(at.slice(11, 13));
+    return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${hr % 12 || 12}:${at.slice(14, 16)} ${hr < 12 ? 'AM' : 'PM'}`;
+  }
+  const channelOf = (id, cfg = CFG) => cfg.channels.find((c) => c.id === id);
+
+  /** The idea typed in: one line, not empty, not too long. */
+  function checkIdea(raw) {
+    const idea = oneLine(raw);
+    if (!idea) return { ok: false, error: 'Type a content idea, or pick an example.' };
+    if (idea.length > MAX_IDEA) return { ok: false, error: `That idea is too long (${idea.length.toLocaleString('en-US')} characters). Keep it under ${MAX_IDEA}; the drafts add the detail.` };
+    return { ok: true, idea };
+  }
+
+  /** Length, banned words and hashtags for one draft. Over-long text is flagged, never cut. */
+  function checkDraft(channelId, raw, cfg = CFG) {
+    const ch = channelOf(channelId, cfg);
+    const text = strip(raw).replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+    const flags = [];
+    if (!text) flags.push('The draft is empty.');
+    const measured = ch.id === 'blog' ? text.split('\n')[0].trim() : text;
+    const length = [...measured].length;
+    const over = Math.max(0, length - ch.limit);
+    if (over) flags.push(`${ch.limitLabel} is over the ${ch.limit}-character limit by ${over}. Shorten it; nothing was cut.`);
+    if (text.length > MAX_DRAFT) flags.push(`The draft is too long to check (${text.length.toLocaleString('en-US')} characters).`);
+    const low = text.toLowerCase();
+    const banned = cfg.bannedWords.filter((w) => new RegExp('(^|[^a-z0-9])' + escRe(w.toLowerCase()) + '($|[^a-z0-9])').test(low));
+    if (banned.length) flags.push(`Uses a banned word: ${banned.map((w) => `"${w}"`).join(', ')}.`);
+    const tags = (text.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+    if (ch.maxHashtags && tags > ch.maxHashtags) flags.push(`Has ${tags} hashtags; the most is ${ch.maxHashtags}.`);
+    return { text, length, limit: ch.limit, over, banned, flags, ok: flags.length === 0 };
+  }
+
+  function hashtags(idea, cfg = CFG) {
+    const words = (idea.toLowerCase().match(/[a-z]+/g) || []).filter((w) => w.length >= 4 && !STOP.has(w));
+    const tags = ['#' + cfg.business.name.replace(/[^A-Za-z0-9]/g, ''), ...[...new Set(words)].slice(0, 3).map((w) => '#' + w), ...cfg.hashtags];
+    const max = (channelOf('instagram', cfg) || {}).maxHashtags || 8;
+    return [...new Set(tags)].slice(0, max);
+  }
+
+  /** The Slack message asking for approval. */
+  function approvalRequest(idea, drafts, cfg = CFG, link = '[approval form link]') {
+    const lines = [`Approval needed for ${cfg.business.name}: "${clip(idea, 120)}"`];
+    for (const d of drafts) {
+      const c = d.check || checkDraft(d.channel, d.text, cfg);
+      const first = clip(c.text.split('\n')[0], 80);
+      lines.push(`• ${d.name} (${d.tool}), ${c.length}/${c.limit} characters: ${c.ok ? 'OK' : 'FLAGGED: ' + c.flags.join(' ')}\n  "${first}"`);
+    }
+    lines.push(`Approve or reject each draft, with a note for anything to rewrite: ${link}`);
+    lines.push('Nothing is scheduled until a draft is approved.');
+    return lines.join('\n');
+  }
+
+  /** Blog draft text: the title on the first line, then the outline. */
+  const blogText = (title, outline) => [title, '', ...outline.map((l, i) => `${i + 1}. ${l}`)].join('\n');
+
+  /** Three drafts from the templates in config, each checked. Nothing is scheduled. */
+  function draftIdea(raw, cfg = CFG) {
+    const c = checkIdea(raw);
+    if (!c.ok) return c;
+    const idea = c.idea;
+    const vars = {
+      Idea: idea.charAt(0).toUpperCase() + idea.slice(1),
+      idea: /^[A-Z][a-z]/.test(idea) ? idea.charAt(0).toLowerCase() + idea.slice(1) : idea,
+      business: cfg.business.name, address: cfg.business.address, opens: cfg.business.opens,
+      hashtags: hashtags(idea, cfg).join(' '),
+    };
+    const T = cfg.templates;
+    const drafts = cfg.channels.map((ch) => {
+      const text = ch.id === 'blog' ? blogText(fill(T.blog.title, vars), T.blog.outline.map((l) => fill(l, vars))) : fill(T[ch.id], vars);
+      return { channel: ch.id, name: ch.name, tool: ch.tool, text, status: 'waiting', note: '', at: null, check: checkDraft(ch.id, text, cfg) };
+    });
+    return { ok: true, idea, drafts, request: approvalRequest(idea, drafts, cfg) };
+  }
+
+  /** The channel's next publishing slots, at least minLeadHours after now ('YYYY-MM-DDTHH:MM', business time). */
+  function upcomingSlots(channelId, now, cfg = CFG, count = 6) {
+    const earliest = minutes(now) + cfg.schedule.minLeadHours * 60;
+    const list = [];
+    for (let i = 0; i < 120 && list.length < count; i++) {
+      const day = addDays(now.slice(0, 10), i);
+      const daySlots = (cfg.schedule.slots[channelId] || []).filter(([d]) => d === DAYS[weekday(day)]).map(([, t]) => day + 'T' + t).sort();
+      for (const at of daySlots) if (minutes(at) >= earliest && list.length < count) list.push(at);
+    }
+    return list;
+  }
+
+  /** Posts already in the calendar (from the sample data). */
+  function startCalendar(now, cfg = CFG) {
+    return cfg.sampleData.alreadyScheduled
+      .map((x) => ({ channel: x.channel, at: upcomingSlots(x.channel, now, cfg, x.slot + 1)[x.slot], title: x.title, by: 'existing' }))
+      .filter((e) => e.at);
+  }
+
+  /** First slot for the channel that no other post on that channel holds. */
+  function nextOpenSlot(channelId, now, calendar, cfg = CFG) {
+    const taken = new Set(calendar.filter((e) => e.channel === channelId).map((e) => e.at));
+    return upcomingSlots(channelId, now, cfg, 200).find((at) => !taken.has(at)) || null;
+  }
+
+  /** Approve one draft: refused while it has flags; otherwise booked into the next open slot. */
+  function approve(draft, calendar, now, cfg = CFG) {
+    const c = checkDraft(draft.channel, draft.text, cfg);
+    if (!c.ok) return { ok: false, error: 'Not approved. Fix this first: ' + c.flags.join(' ') };
+    const at = nextOpenSlot(draft.channel, now, calendar, cfg);
+    if (!at) return { ok: false, error: 'No open slot for this channel in the coming months.' };
+    const ch = channelOf(draft.channel, cfg);
+    const title = ch.id === 'blog' ? c.text.split('\n')[0] : clip(c.text.replace(/\s+/g, ' '), 70);
+    const entry = { channel: ch.id, name: ch.name, tool: ch.tool, at, title, text: c.text, by: 'approved' };
+    return { ok: true, entry, calendar: [...calendar, entry].sort((a, b) => a.at.localeCompare(b.at)) };
+  }
+
+  /** Reject one draft: a note for the rewrite is required. */
+  function reject(raw) {
+    const note = oneLine(raw);
+    if (!note) return { ok: false, error: 'Add a note saying what to change, so the rewrite can fix it.' };
+    if (note.length > MAX_NOTE) return { ok: false, error: `That note is too long (${note.length.toLocaleString('en-US')} characters). Keep it under ${MAX_NOTE}.` };
+    return { ok: true, note };
+  }
+
+  window.Sample = { checkIdea, checkDraft, draftIdea, blogText, hashtags, approvalRequest, upcomingSlots, startCalendar, nextOpenSlot, approve, reject, fmtSlot, pad };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Content pipeline · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = CFG.aiModel;
+  $('#tz-note').textContent = `Next slots per channel, ${CFG.schedule.timeZoneLabel} (${CFG.schedule.timeZone}). Two posts on one channel never share a slot.`;
+
+  // "Now" in the business's time zone, read once from this device's clock.
+  const now = new Date().toLocaleString('sv-SE', { timeZone: CFG.schedule.timeZone }).slice(0, 16).replace(' ', 'T');
+  let calendar = S.startCalendar(now);
+  let current = null;
+
+  function renderCalendar() {
+    $('#cal').replaceChildren(...CFG.channels.map((ch) => {
+      const slots = S.upcomingSlots(ch.id, now, CFG, 4);
+      return h('div', {}, h('h3', { textContent: `${ch.name} · ${ch.tool}` }), h('ul', {}, ...slots.map((at) => {
+        const e = calendar.find((x) => x.channel === ch.id && x.at === at);
+        return h('li', {}, h('span', { textContent: S.fmtSlot(at) }),
+          h('span', { className: 'slot-state' + (e && e.by === 'approved' ? ' mine' : ''), textContent: e ? `${e.by === 'approved' ? 'Approved' : 'Taken'}: ${e.title}` : 'Open' }));
+      })));
+    }));
+    const mine = calendar.filter((e) => e.by === 'approved');
+    $('#scheduled').replaceChildren(...mine.map((e) => h('li', { textContent: `${S.fmtSlot(e.at)} · ${e.name} → ${e.tool}: ${e.title}` })));
+    $('#scheduled-empty').hidden = mine.length > 0;
+  }
+
+  const cardOf = (ch) => document.querySelector(`.draft[data-channel="${ch}"]`);
+
+  function refreshCheck(d) {
+    const el = cardOf(d.channel);
+    const c = S.checkDraft(d.channel, el.querySelector('textarea').value);
+    const ch = CFG.channels.find((x) => x.id === d.channel);
+    const count = el.querySelector('.count');
+    count.textContent = `${ch.id === 'blog' ? 'Title: ' : ''}${c.length} / ${c.limit} characters`;
+    count.className = 'count' + (c.over ? ' over' : '');
+    el.querySelector('.flags').replaceChildren(...c.flags.map((f) => h('li', { textContent: f })));
+  }
+
+  function setStatus(d) {
+    const el = cardOf(d.channel);
+    const st = el.querySelector('.status');
+    st.className = 'status ' + d.status;
+    st.textContent = d.status === 'approved' ? `Approved, scheduled for ${S.fmtSlot(d.at)}`
+      : d.status === 'rejected' ? `Sent back for a rewrite. Note: ${d.note}` : 'Waiting for approval';
+    el.querySelector('textarea').readOnly = d.status === 'approved';
+    for (const b of el.querySelectorAll('button')) b.disabled = d.status === 'approved';
+    el.querySelector('.note').disabled = d.status === 'approved';
+  }
+
+  function cardError(d, msg) {
+    const e = cardOf(d.channel).querySelector('.draft-error');
+    e.textContent = msg || '';
+    e.hidden = !msg;
+  }
+
+  function doApprove(d) {
+    d.text = cardOf(d.channel).querySelector('textarea').value;
+    const r = S.approve(d, calendar, now);
+    if (!r.ok) return cardError(d, r.error);
+    cardError(d, '');
+    calendar = r.calendar;
+    d.status = 'approved';
+    d.at = r.entry.at;
+    setStatus(d);
+    renderCalendar();
+  }
+
+  function doReject(d) {
+    const r = S.reject(cardOf(d.channel).querySelector('.note').value);
+    if (!r.ok) return cardError(d, r.error);
+    cardError(d, '');
+    d.status = 'rejected';
+    d.note = r.note;
+    setStatus(d);
+  }
+
+  function renderDrafts() {
+    $('#drafts').replaceChildren(...current.drafts.map((d) => {
+      const area = h('textarea', { value: d.text, rows: d.channel === 'blog' ? 7 : 6 });
+      area.setAttribute('aria-label', `${d.name} draft`);
+      const note = h('input', { className: 'note', placeholder: 'Note for the rewrite', autocomplete: 'off' });
+      note.setAttribute('aria-label', `Note for the ${d.name} rewrite`);
+      const el = h('article', { className: 'draft', dataset: { channel: d.channel } },
+        h('h3', {}, d.name + ' ', h('span', { className: 'muted', textContent: `→ ${d.tool}` })),
+        area,
+        h('p', { className: 'count' }),
+        h('ul', { className: 'flags' }),
+        h('div', { className: 'actions' },
+          h('button', { type: 'button', className: 'approve', dataset: { act: 'approve' }, textContent: 'Approve', onclick: () => doApprove(d) }),
+          note,
+          h('button', { type: 'button', dataset: { act: 'reject' }, textContent: 'Reject', onclick: () => doReject(d) })),
+        h('p', { className: 'error draft-error', role: 'alert', hidden: true }),
+        h('p', { className: 'status' }));
+      area.addEventListener('input', () => refreshCheck(d));
+      return el;
+    }));
+    for (const d of current.drafts) { refreshCheck(d); setStatus(d); }
+    $('#no-drafts').hidden = true;
+    $('#request-wrap').replaceChildren(h('div', { className: 'outbox', id: 'request' },
+      h('span', { className: 'tag', textContent: `Approval request that would be sent to Slack ${CFG.approval.slackChannel} for ${CFG.approval.approver}` }),
+      h('pre', { textContent: current.request })));
+  }
+
+  function make(text) {
+    const r = S.draftIdea(text);
+    $('#idea').setAttribute('aria-invalid', r.ok ? 'false' : 'true');
+    $('#idea-error').textContent = r.ok ? '' : r.error;
+    $('#idea-error').hidden = r.ok;
+    if (!r.ok) return false;
+    current = r;
+    renderDrafts();
+    return true;
+  }
+
+  $('#examples').append(...CFG.sampleData.examples.map((ex) => h('button', {
+    type: 'button', dataset: { example: ex.id }, textContent: ex.label,
+    onclick: () => { $('#idea').value = ex.idea; make(ex.idea); },
+  })));
+  $('#make').addEventListener('click', () => make($('#idea').value));
+  $('#idea').addEventListener('keydown', (e) => { if (e.key === 'Enter') make($('#idea').value); });
+  document.querySelector('[data-demo]').addEventListener('click', () => {
+    const ex = CFG.sampleData.examples[0];
+    $('#idea').value = ex.idea;
+    if (!make(ex.idea)) return;
+    for (const d of current.drafts) doApprove(d);
+    $('#scheduled-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  renderCalendar();
+})();
+</script>
+</body>
+</html>

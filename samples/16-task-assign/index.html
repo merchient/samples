@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Brightline Property Maintenance", manager: { name: "Dana Whitfield", slack: "@dana", asanaGid: "" } },
+  colors: { accent: "#3f6212" },
+  tools: ["n8n", "Asana", "Slack"],
+  asana: { project: "Work orders", tag: "auto-assigned" },
+  rules: {
+    skills: ["Plumbing", "Electrical", "Painting", "HVAC", "General repairs"],
+    priorities: ["Low", "Normal", "Urgent"],
+    urgent: "Urgent",
+    workdays: [1, 2, 3, 4, 5],   // Monday to Friday; hours per day = weekly capacity / number of workdays
+    maxTaskHours: 40
+  },
+  sampleData: {
+    today: "2027-01-11",           // the sample week: Mon 11 Jan to Sun 17 Jan
+    team: [
+      { name: "Ray Okafor", skills: ["Plumbing", "General repairs"], booked: 30, capacity: 40, offDays: [], openUrgent: 1, slack: "@ray" },
+      { name: "Lena Brooks", skills: ["Plumbing", "Electrical"], booked: 16, capacity: 40, offDays: ["2027-01-12"], openUrgent: 2, slack: "@lena" },
+      { name: "Tomás Reyes", skills: ["Painting", "General repairs"], booked: 20, capacity: 40, offDays: [], openUrgent: 0, slack: "@tomas" },
+      { name: "Sam Price", skills: ["Painting", "HVAC"], booked: 20, capacity: 40, offDays: ["2027-01-15"], openUrgent: 2, slack: "@sam" },
+      { name: "Priya Nair", skills: ["Electrical", "HVAC"], booked: 28, capacity: 32, offDays: ["2027-01-14", "2027-01-15"], openUrgent: 0, slack: "@priya" },
+      { name: "Jo Lindqvist", skills: ["Plumbing", "General repairs"], booked: 6, capacity: 24, offDays: ["2027-01-11"], openUrgent: 0, slack: "@jo" }
+    ],
+    examples: {
+      leak: { label: "Leaking tap", title: "Fix leaking kitchen tap, Unit 4B", skill: "Plumbing", hours: "3", priority: "Urgent", due: "2027-01-13" },
+      paint: { label: "Stairwell paint", title: "Repaint stairwell, Building A", skill: "Painting", hours: "6", priority: "Normal", due: "2027-01-15" },
+      wiring: { label: "Outdoor lights", title: "Rewire outdoor lights, Building C", skill: "Electrical", hours: "10", priority: "Urgent", due: "2027-01-12" }
+    }
+  }
+};
+</script>
+<title>Task assignment by workload · Working sample</title>
+<style>
+:root { --accent: #3f6212; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .span2 { grid-column: 1 / -1; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; min-width: 0; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.demo { margin: 0 0 16px; }
+.demo button { font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.decision { border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; }
+.decision.manager { border-left-color: #b54708; }
+.decision .who { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.decision .why { margin: 4px 0 0; font-size: 15px; }
+ul.rank { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+ul.rank li { padding: 8px 0; border-top: 1px solid var(--line); }
+ul.rank .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+ul.rank .name { font-weight: 600; }
+ul.rank .reason { color: var(--muted); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.badge.pick { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); }
+.badge.ok { color: var(--muted); }
+.badge.no { color: var(--bad); }
+.table-scroll { overflow-x: auto; }
+table.team { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 300px; }
+table.team .sub { display: block; color: var(--muted); font-size: 13px; }
+table.team .nm { font-weight: 600; }
+table.team th, table.team td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); }
+table.team th { font-size: 13px; color: var(--muted); font-weight: 600; }
+table.team td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.team tr.changed td { background: color-mix(in srgb, var(--accent) 8%, #fff); }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 34%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted); padding-right: 8px; }
+.team-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.team-head button { font-size: 14px; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Task assignment by workload</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A new task comes in. It goes to someone with the right skill and enough open hours before the due date, then the lowest load. Each step shows its reason. If nobody can do it in time, the manager gets it.</p>
+  <p class="demo"><button type="button" data-demo>Assign the example task</button></p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">New task</h2>
+      <div class="chips" id="chips">Examples:</div>
+      <form id="task" novalidate autocomplete="off">
+        <div class="field">
+          <label for="f-title">Task</label>
+          <input id="f-title" name="title" aria-describedby="err-title">
+          <p id="err-title" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-skill">Skill needed</label>
+            <select id="f-skill" name="skill" aria-describedby="err-skill"></select>
+            <p id="err-skill" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-hours">Hours</label>
+            <input id="f-hours" name="hours" inputmode="decimal" aria-describedby="err-hours">
+            <p id="err-hours" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-priority">Priority</label>
+            <select id="f-priority" name="priority" aria-describedby="err-priority"></select>
+            <p id="err-priority" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-due">Due date</label>
+            <input id="f-due" name="due" type="date" aria-describedby="err-due">
+            <p id="err-due" class="field-error" hidden></p>
+          </div>
+        </div>
+        <button type="submit" id="assign" class="primary">Assign task</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">Who gets it</h2>
+      <p id="res-empty" class="muted">Assign a task to see who gets it, why, and what would be sent.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <div id="decision" data-result></div>
+        <ul id="ranking" class="rank"></ul>
+        <div id="asana" class="outbox"></div>
+        <div id="slack" class="outbox"></div>
+      </div>
+    </section>
+
+    <section class="card span2" aria-labelledby="team-h">
+      <div class="team-head">
+        <h2 id="team-h">Team this week</h2>
+        <button type="button" id="reset">Reset the week</button>
+      </div>
+      <p class="muted" id="week-line"></p>
+      <div class="table-scroll">
+        <table class="team" id="team">
+          <thead><tr><th scope="col">Name and skills</th><th scope="col">Booked</th><th scope="col">Off</th><th scope="col">Urgent open</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own team sheet, Asana project and Slack workspace.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const LIMITS = { title: 200 };
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAY = 864e5;
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const r1 = (n) => Math.round(n * 10) / 10;
+
+  /** 'YYYY-MM-DD' to a UTC day number, or null if it isn't a real date. */
+  function dayNum(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const t = Date.parse(s + 'T00:00:00Z');
+    if (isNaN(t) || new Date(t).toISOString().slice(0, 10) !== s) return null;
+    return t / DAY;
+  }
+  const isoDay = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  const dow = (n) => new Date(n * DAY).getUTCDay();
+  function fmtDay(s) {
+    const d = new Date(s + 'T00:00:00Z');
+    return `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+  }
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  /** Check a new task. Returns { ok, errors: {field: message}, task }. */
+  function validateTask(input, today, cfg = CFG) {
+    const v = {};
+    for (const k of ['title', 'skill', 'hours', 'priority', 'due']) v[k] = clean(input?.[k]);
+    const errors = {};
+    if (!v.title) errors.title = 'Enter what the task is.';
+    else if (v.title.length > LIMITS.title) errors.title = `The task name is too long (${v.title.length.toLocaleString('en-US')} characters). Keep it under ${LIMITS.title}.`;
+    if (!cfg.rules.skills.includes(v.skill)) errors.skill = 'Choose a skill from the list.';
+    const max = cfg.rules.maxTaskHours;
+    if (!v.hours) errors.hours = 'Enter the hours, like 3 or 1.5.';
+    else if (!/^\d{1,3}(\.\d{1,2})?$/.test(v.hours) || Number(v.hours) <= 0) errors.hours = 'Hours should be a number, like 3 or 1.5.';
+    else if (Number(v.hours) > max) errors.hours = `A single task is at most ${max} hours here. Split bigger jobs.`;
+    if (!cfg.rules.priorities.includes(v.priority)) errors.priority = 'Choose a priority.';
+    const due = dayNum(v.due);
+    if (due === null) errors.due = 'Choose a due date.';
+    else if (due < dayNum(today)) errors.due = `The due date is before today (${fmtDay(today)}).`;
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, task: ok ? { ...v, hours: Number(v.hours) } : null };
+  }
+
+  /** The working days counted for this task: today (or the next work week, at a weekend) to the due date, inside one week. */
+  function workWindow(today, due, cfg) {
+    const wd = cfg.rules.workdays;
+    let start = dayNum(today);
+    const lastWd = Math.max(...wd.map((d) => (d === 0 ? 7 : d)));
+    const isoDow = (n) => (dow(n) === 0 ? 7 : dow(n));
+    if (isoDow(start) > lastWd) start += 8 - isoDow(start); // weekend: count next week
+    const weekEnd = start + (7 - isoDow(start)); // Sunday
+    const end = Math.min(dayNum(due), weekEnd);
+    const days = [];
+    for (let n = start; n <= end; n++) if (wd.includes(dow(n))) days.push(isoDay(n));
+    return { days, dueInWeek: dayNum(due) <= weekEnd };
+  }
+
+  /** How one person stands for this task: eligible or not, and why. */
+  function check(m, task, win, cfg) {
+    const loadPct = m.capacity > 0 ? (m.booked / m.capacity) * 100 : 100;
+    const base = { name: m.name, loadPct: Math.round(loadPct), load: loadPct, openUrgent: m.openUrgent || 0 };
+    const by = win.dueInWeek ? `before ${fmtDay(task.due)}` : 'this week';
+    if (!m.skills.includes(task.skill)) return { ...base, eligible: false, openHours: 0, reason: `No ${task.skill} skill` };
+    const working = win.days.filter((d) => !(m.offDays || []).includes(d));
+    const offIn = win.days.filter((d) => (m.offDays || []).includes(d)).map(fmtDay);
+    const perDay = m.capacity / cfg.rules.workdays.length;
+    const spare = Math.max(0, m.capacity - m.booked);
+    const openHours = r1(Math.min(spare, working.length * perDay));
+    const offNote = offIn.length ? ` (off ${listWords(offIn)})` : '';
+    if (!working.length) return { ...base, eligible: false, openHours: 0, reason: `No working days ${by}${offNote}` };
+    if (openHours < task.hours) {
+      const why = spare <= working.length * perDay
+        ? `Only ${r1(spare)} h open this week (${r1(m.booked)} of ${r1(m.capacity)} booked)`
+        : `Only ${openHours} h open ${by}${offNote}`;
+      return { ...base, eligible: false, openHours, reason: `${why}; needs ${task.hours} h` };
+    }
+    return { ...base, eligible: true, openHours, reason: `${openHours} h open ${by}${offNote} · load ${base.loadPct}% · ${base.openUrgent} urgent open` };
+  }
+
+  // Lowest load, then fewest open urgent tasks, then name.
+  const order = (a, b) => a.load - b.load || a.openUrgent - b.openUrgent || a.name.localeCompare(b.name);
+
+  /**
+   * Assign one task. Returns { ok, errors } or
+   * { ok, task, decision: { assignee, toManager, rule, why, candidates }, asana, slack, team } where team has the new load.
+   */
+  function assign(team, input, today, cfg = CFG) {
+    const v = validateTask(input, today, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const task = v.task;
+    const win = workWindow(today, task.due, cfg);
+    const all = team.map((m) => check(m, task, win, cfg));
+    const eligible = all.filter((c) => c.eligible).sort(order);
+    const others = all.filter((c) => !c.eligible);
+    const by = win.dueInWeek ? `before ${fmtDay(task.due)}` : 'this week';
+    const pick = eligible[0] || null;
+    let rule = '';
+    let why;
+    if (!pick) {
+      rule = 'manager';
+      why = `Nobody with ${task.skill} has ${task.hours} h open ${by}, so it goes to the manager, ${cfg.business.manager.name}.`;
+    } else {
+      const next = eligible[1];
+      const head = `${pick.name} gets it: has ${task.skill} and ${pick.openHours} h open ${by}`;
+      if (!next) { rule = 'only one eligible'; why = `${head}, and is the only one who can.`; }
+      else if (Math.round(pick.load * 10) !== Math.round(next.load * 10)) { rule = 'lowest load'; why = `${head}, with the lowest load (${pick.loadPct}%; next is ${next.name} at ${next.loadPct}%).`; }
+      else if (pick.openUrgent !== next.openUrgent) { rule = 'fewest open urgent tasks'; why = `${head}. Same load as ${next.name} (${pick.loadPct}%), fewer open urgent tasks (${pick.openUrgent} vs ${next.openUrgent}).`; }
+      else { rule = 'name'; why = `${head}. Same load and urgent tasks as ${next.name}, so first by name.`; }
+    }
+    const candidates = [...eligible, ...others].map((c, i) => ({ name: c.name, eligible: c.eligible, picked: Boolean(pick) && i === 0, loadPct: c.loadPct, openUrgent: c.openUrgent, openHours: c.openHours, reason: c.reason }));
+
+    const urgent = task.priority === cfg.rules.urgent;
+    const newTeam = team.map((m) => (pick && m.name === pick.name
+      ? { ...m, booked: r1(m.booked + task.hours), openUrgent: (m.openUrgent || 0) + (urgent ? 1 : 0) }
+      : { ...m }));
+    const member = pick ? team.find((m) => m.name === pick.name) : null;
+    const mgr = cfg.business.manager;
+    const who = member || { name: mgr.name, slack: mgr.slack, asanaGid: mgr.asanaGid };
+    const blocked = others.map((c) => `${c.name}: ${c.reason}`);
+
+    const asana = {
+      project: cfg.asana.project,
+      name: task.title,
+      assignee: who.name,
+      assigneeGid: who.asanaGid || '',
+      due_on: task.due,
+      priority: task.priority,
+      estimate_hours: task.hours,
+      skill: task.skill,
+      tags: [cfg.asana.tag],
+      notes: pick ? `Assigned by rule (${rule}). ${why}` : `${why}\n${blocked.join('\n')}`,
+    };
+    const head = `${task.title}\n${task.skill} · ${task.hours} h · ${task.priority} · due ${fmtDay(task.due)}`;
+    const slack = pick
+      ? { to: who.slack, toName: who.name, text: `Hi ${who.name.split(' ')[0]}, a new ${cfg.business.name} task is yours:\n${head}\nWhy you: ${pick.openHours} h open ${by}, load ${pick.loadPct}%. It's in Asana under ${cfg.asana.project}.` }
+      : { to: who.slack, toName: who.name, text: `Hi ${who.name.split(' ')[0]}, nobody on the team can take this ${cfg.business.name} task in time:\n${head}\n${blocked.map((b) => '• ' + b).join('\n')}\nIt's assigned to you in Asana. Move the date or pick someone.` };
+
+    return {
+      ok: true,
+      task,
+      decision: { assignee: pick ? pick.name : null, toManager: !pick, rule, why, candidates },
+      asana,
+      slack,
+      team: newTeam,
+    };
+  }
+
+  window.Sample = { validateTask, assign, fmtDay };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const TODAY = CFG.sampleData.today;
+  let team = structuredClone(CFG.sampleData.team);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Task assignment by workload · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  $('#week-line').textContent = `Today is ${S.fmtDay(TODAY)} in this sample. Hours a day = weekly hours ÷ ${CFG.rules.workdays.length} working days.`;
+
+  const options = (sel, items, placeholder) => sel.replaceChildren(h('option', { value: '', textContent: placeholder }), ...items.map((t) => h('option', { value: t, textContent: t })));
+  options($('#f-skill'), CFG.rules.skills, 'Choose a skill');
+  options($('#f-priority'), CFG.rules.priorities, 'Choose');
+  $('#f-due').min = TODAY;
+
+  const form = $('#task');
+  const FIELDS = ['title', 'skill', 'hours', 'priority', 'due'];
+  const EX = CFG.sampleData.examples;
+  $('#chips').append(...Object.entries(EX).map(([k, ex]) => h('button', { type: 'button', dataset: { fill: k }, textContent: ex.label })));
+
+  function renderTeam(changed) {
+    $('#team tbody').replaceChildren(...team.map((m) => h('tr', { className: m.name === changed ? 'changed' : '' },
+      h('td', {}, h('span', { className: 'nm', textContent: m.name }), h('span', { className: 'sub', textContent: m.skills.join(', ') })),
+      h('td', { className: 'num' }, h('span', { textContent: `${m.booked} / ${m.capacity} h` }), h('span', { className: 'sub', textContent: `load ${Math.round((m.booked / m.capacity) * 100)}%` })),
+      h('td', { textContent: (m.offDays || []).map(S.fmtDay).join(', ') || '–' }),
+      h('td', { className: 'num', textContent: String(m.openUrgent || 0) }))));
+  }
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      const msg = errors[f];
+      form.elements[f].setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+  }
+
+  function hideResults() {
+    $('#results').hidden = true;
+    $('#res-empty').hidden = false;
+  }
+
+  function render(r) {
+    const d = r.decision;
+    const box = $('#decision');
+    box.className = 'decision' + (d.toManager ? ' manager' : '');
+    box.replaceChildren(
+      h('p', { className: 'who', textContent: d.toManager ? `To the manager: ${CFG.business.manager.name}` : `Assigned to ${d.assignee}` }),
+      h('p', { className: 'why', textContent: d.why }));
+
+    $('#ranking').replaceChildren(...d.candidates.map((c) => h('li', {},
+      h('div', { className: 'top' },
+        h('span', { className: 'name', textContent: c.name }),
+        h('span', { className: 'badge ' + (c.picked ? 'pick' : c.eligible ? 'ok' : 'no'), textContent: c.picked ? 'Gets it' : c.eligible ? 'Could take it' : "Can't take it" })),
+      h('div', { className: 'reason', textContent: c.reason }))));
+
+    const a = r.asana;
+    const rows = [['project', a.project], ['name', a.name], ['assignee', a.assignee], ['due_on', a.due_on], ['priority', a.priority], ['estimate', a.estimate_hours + ' h'], ['skill', a.skill], ['tags', a.tags.join(', ')], ['notes', a.notes]];
+    $('#asana').replaceChildren(
+      h('span', { className: 'tag', textContent: 'Asana task that would be created' }),
+      h('table', { className: 'kv' }, h('tbody', {}, ...rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: String(v) }))))));
+
+    $('#slack').replaceChildren(
+      h('span', { className: 'tag', textContent: `Slack message that would be sent to ${r.slack.toName} (${r.slack.to})` }),
+      h('pre', { textContent: r.slack.text }));
+
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+  }
+
+  function run() {
+    const input = Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value]));
+    const r = S.assign(team, input, TODAY);
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) {
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was assigned.`;
+      $('#form-error').hidden = false;
+      hideResults();
+      form.elements[FIELDS.find((f) => r.errors[f])].focus();
+      return false;
+    }
+    $('#form-error').hidden = true;
+    team = r.team;
+    renderTeam(r.decision.assignee);
+    render(r);
+    return true;
+  }
+
+  function fill(key) {
+    const ex = EX[key];
+    for (const f of FIELDS) form.elements[f].value = ex[f] || '';
+    showErrors({});
+    $('#form-error').hidden = true;
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (run() && window.innerWidth < 780) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => fill(b.dataset.fill)));
+  $('[data-demo]').addEventListener('click', () => {
+    fill('leak');
+    if (run()) $('#results').scrollIntoView({ block: 'start' });
+  });
+  $('#reset').addEventListener('click', () => {
+    team = structuredClone(CFG.sampleData.team);
+    renderTeam(null);
+    hideResults();
+  });
+
+  renderTeam(null);
+})();
+</script>
+</body>
+</html>

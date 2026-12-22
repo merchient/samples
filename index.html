@@ -115,10 +115,13 @@ section { margin-top: 30px; }
   <section id="samples" aria-labelledby="samples-h">
     <h2 id="samples-h">Try a sample</h2>
     <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+    <!-- cards:start -->
     <div class="group">
       <h3>Leads and sales</h3>
       <ol class="cards">
         <li><a href="samples/01-lead-alert/index.html" style="--c:#1d4ed8"><strong>Lead in, alert out</strong><span>A form lead is scored by rules, the team alert and the CRM contact are shown.</span></a></li>
+        <li><a href="samples/17-ad-leads/index.html" style="--c:#1e40af"><strong>Ad leads to WhatsApp</strong><span>An ad-form lead gets a sheet row and a WhatsApp; when it's won, the conversion event is built.</span></a></li>
+        <li><a href="samples/25-lead-routing/index.html" style="--c:#86198f"><strong>Lead routing and stage</strong><span>A lead gets its lifecycle stage and an owner by territory and round robin, with the rule that matched.</span></a></li>
       </ol>
     </div>
     <div class="group">
@@ -126,6 +129,15 @@ section { margin-top: 30px; }
       <ol class="cards">
         <li><a href="samples/02-missed-call/index.html" style="--c:#0f766e"><strong>Missed call, text back</strong><span>A missed call gets a text within a minute, unless opted out, and the owner is alerted.</span></a></li>
         <li><a href="samples/06-support-kb/index.html" style="--c:#4d7c0f"><strong>Support answers from a knowledge base</strong><span>Questions are answered only from the FAQ, with the source shown, or handed to a person.</span></a></li>
+        <li><a href="samples/09-ai-receptionist/index.html" style="--c:#b91c1c"><strong>AI phone receptionist</strong><span>A call is answered, emergencies are transferred or paged, and the owner gets a summary text.</span></a></li>
+        <li><a href="samples/19-call-scoring/index.html" style="--c:#9f1239"><strong>Call scoring from transcripts</strong><span>A call transcript is scored against a checklist, with quoted lines, red flags and coaching notes.</span></a></li>
+      </ol>
+    </div>
+    <div class="group">
+      <h3>Marketing</h3>
+      <ol class="cards">
+        <li><a href="samples/10-content-approval/index.html" style="--c:#6d28d9"><strong>Content pipeline with approval</strong><span>One idea becomes blog and social drafts; only approved ones go on the publishing calendar.</span></a></li>
+        <li><a href="samples/20-ecards/index.html" style="--c:#7e22ce"><strong>Scheduled e-cards</strong><span>A personalised card is designed and timed, and the email, text and send-queue row are shown.</span></a></li>
       </ol>
     </div>
     <div class="group">
@@ -133,14 +145,21 @@ section { margin-top: 30px; }
       <ol class="cards">
         <li><a href="samples/03-doc-to-data/index.html" style="--c:#7c3aed"><strong>Document to data</strong><span>An invoice's vendor, dates, lines and total are read, doubts flagged, and the bill shown.</span></a></li>
         <li><a href="samples/05-data-dashboard/index.html" style="--c:#0e7490"><strong>Data pipeline dashboard</strong><span>Scraped prices are checked and compared daily, with filters, a change log and a summary.</span></a></li>
+        <li><a href="samples/13-doc-to-sheet/index.html" style="--c:#4338ca"><strong>Scanned forms into a spreadsheet</strong><span>Text from a scanned order form becomes clean sheet rows; unreadable parts are held for a person.</span></a></li>
+        <li><a href="samples/21-search-export/index.html" style="--c:#155e75"><strong>Search results exported</strong><span>Search results are collected with rank, duplicates removed, checked against the quota and exported.</span></a></li>
+        <li><a href="samples/24-sales-forecast/index.html" style="--c:#1e3a8a"><strong>Sales forecast</strong><span>Three months of sales are estimated from weighted open deals and past months, with the method shown.</span></a></li>
       </ol>
     </div>
     <div class="group">
       <h3>Bookings, orders and payments</h3>
       <ol class="cards">
         <li><a href="samples/04-booking/index.html" style="--c:#b45309"><strong>Booking and reminders</strong><span>Pick a time; double booking is blocked, and the confirmation and reminders are shown with send times.</span></a></li>
+        <li><a href="samples/16-task-assign/index.html" style="--c:#3f6212"><strong>Task assignment by workload</strong><span>A new task goes to the right skill with open hours and the lowest load, with the reason shown.</span></a></li>
+        <li><a href="samples/22-print-orders/index.html" style="--c:#c2410c"><strong>Store orders to print</strong><span>A paid personalised order is checked for errors and doubles, then sent to print or held with an alert.</span></a></li>
+        <li><a href="samples/26-payment-webhooks/index.html" style="--c:#075985"><strong>Payment webhooks</strong><span>A signed payment webhook is checked before a wallet is credited or an order is marked paid, once.</span></a></li>
       </ol>
     </div>
+    <!-- cards:end -->
   </section>
 </main>
 </body>

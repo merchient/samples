@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Ironwood Garage Doors" },
+  colors: { accent: "#9f1239" },
+  tools: ["n8n", "Twilio", "Claude", "Google Sheets", "Slack"],
+  aiModel: "Claude",
+  slack: { channel: "#call-coaching" },
+  sheet: { name: "Call scores" },
+  // A call shorter than this isn't scored; a person listens to it instead.
+  minLines: 6,
+  minAgentLines: 3,
+  maxChars: 20000,
+  // The only prices an agent may promise.
+  prices: [
+    { item: "Service call", price: "$95" },
+    { item: "Spring replacement (pair)", price: "$289" },
+    { item: "New single door, installed", price: "$1,450" }
+  ],
+  rudeWords: ["calm down", "stupid", "shut up", "whatever", "not my problem", "idiot"],
+  ratings: [{ min: 85, label: "Good" }, { min: 60, label: "Needs work" }, { min: 0, label: "Poor" }],
+  // The checklist. Each item is found in an agent line by its phrases ({business} = the business name).
+  checklist: [
+    { id: "greeting", label: "Greeted with the business name", points: 10, firstAgentLines: 2, phrases: ["{business}", "{business2}"],
+      coach: "Open with the business name: \"Thanks for calling {business}, this is {agent}.\"" },
+    { id: "name", label: "Got the caller's name", points: 15, phrases: ["your name", "who am i speaking", "who i'm speaking", "and you are"],
+      coach: "Ask for the caller's name early, and use it." },
+    { id: "address", label: "Confirmed the address", points: 15, phrases: ["address", "what street", "where is the house"],
+      coach: "Ask for the address and read it back." },
+    { id: "urgency", label: "Asked about urgency", points: 15, phrases: ["urgent", "how soon", "car stuck", "car trapped", "is anyone trapped", "can it wait", "is it safe"],
+      coach: "Ask how urgent it is: is a car trapped, or is the house unsafe to leave?" },
+    { id: "booking", label: "Offered a booking", points: 15, phrases: ["book", "schedule", "appointment", "send a tech", "get a tech out", "on the calendar"],
+      coach: "Offer to book a visit before the call ends." },
+    { id: "datetime", label: "Confirmed date and time", points: 15, kind: "datetime",
+      coach: "Confirm the day and the time, like \"Thursday at 10 AM\"." },
+    { id: "recap", label: "Recapped the call", points: 15, phrases: ["to recap", "just to confirm", "let me read that back", "so that's", "to sum up"],
+      coach: "Finish with a short recap: name, address, problem, day and time." }
+  ],
+  sampleData: {
+    // {business} in a transcript is filled in with the business name.
+    examples: [
+      { id: "good", label: "Good call", agent: "Tess", callId: "CA-2041", transcript: [
+        "Agent: Thanks for calling {business}, this is Tess. How can I help?",
+        "Caller: Hi, my garage door won't open. I think a spring snapped.",
+        "Agent: Sorry to hear that. Can I get your name, please?",
+        "Caller: It's Jordan Pike.",
+        "Agent: Thanks, Jordan. What's the address of the house?",
+        "Caller: 2210 Birchwood Drive.",
+        "Agent: That's 2210 Birchwood Drive. Is your car stuck inside, or is it urgent today?",
+        "Caller: The car's inside, but I can get a ride. Tomorrow is fine.",
+        "Agent: A spring replacement for the pair is $289, plus the $95 service call. I can book a tech for you.",
+        "Caller: That works.",
+        "Agent: I have you down for Thursday at 10 AM.",
+        "Caller: Great.",
+        "Agent: To recap: Jordan Pike, 2210 Birchwood Drive, spring replacement, Thursday at 10 AM. The tech calls 30 minutes ahead.",
+        "Caller: Perfect, thanks."
+      ].join("\n") },
+      { id: "poor", label: "Poor call", agent: "Rick", callId: "CA-2042", transcript: [
+        "Agent: Yeah, garage doors.",
+        "Caller: Hi, my door is stuck halfway open and it's grinding.",
+        "Agent: Okay. What's wrong with it exactly?",
+        "Caller: It just stopped. It's stuck open and I can't lock the house.",
+        "Agent: Calm down, it's probably the opener. We can fix that for $99.",
+        "Caller: Oh, okay. When can someone come?",
+        "Agent: Someone can come out this week. What's your address?",
+        "Caller: 58 Quarry Road.",
+        "Agent: Okay, we'll call you.",
+        "Caller: Um, okay. Thanks."
+      ].join("\n") },
+      { id: "short", label: "Too short to score", agent: "Tess", callId: "CA-2043", transcript: [
+        "Agent: {business}.",
+        "Caller: Hello? Can you hear me?",
+        "Agent: Sorry, you're breaking up."
+      ].join("\n") }
+    ]
+  }
+};
+</script>
+<title>Call scoring from transcripts · Working sample</title>
+<style>
+:root { --accent: #9f1239; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --ok: #067647; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 14px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+textarea { min-height: 220px; resize: vertical; font-size: 14px; }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.note p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 34%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted); padding-right: 8px; }
+
+.score { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.score .num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 1px solid currentColor; }
+.badge.Good { color: var(--ok); }
+.badge.Needs { color: #8a5a00; }
+.badge.Poor { color: var(--bad); }
+.unscored strong { display: block; font-size: 17px; }
+.unscored p { margin: 4px 0 0; font-size: 14px; }
+ul.check { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+ul.check li { padding: 8px 0; border-top: 1px solid var(--line); }
+ul.check .head { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+ul.check .mark { margin-right: 6px; }
+ul.check li.hit .mark { color: var(--ok); }
+ul.check li.miss .mark { color: var(--bad); }
+ul.check .pts { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
+.quote { display: block; margin-top: 2px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+.missing { display: block; margin-top: 2px; color: var(--bad); }
+.flags { margin: 0; padding-left: 18px; font-size: 14px; }
+.flags li + li { margin-top: 6px; }
+.redflags { border: 1px solid #fecdca; background: #fef3f2; border-radius: var(--radius); padding: 12px; }
+.redflags h3 { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Call scoring from transcripts</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Pick or paste a call transcript. It is scored against the call checklist, with the agent's own line quoted as evidence for each item, red flags marked, and a coaching note for anything missed. Here the checklist is matched by fixed phrases; the live version uses an AI model (<span data-bind="model"></span>) to score, and every line it quotes is checked against the transcript.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="call-h">
+      <h2 id="call-h">The call</h2>
+      <div class="chips" id="examples">Examples:</div>
+      <div class="row2">
+        <div class="field">
+          <label for="agent">Agent</label>
+          <input id="agent" autocomplete="off" aria-describedby="err-agent">
+          <p id="err-agent" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="call-id">Call ID <span class="opt">(optional)</span></label>
+          <input id="call-id" autocomplete="off">
+        </div>
+      </div>
+      <div class="field">
+        <label for="transcript">Transcript <span class="opt">(lines start with Agent: or Caller:)</span></label>
+        <textarea id="transcript" aria-describedby="err-transcript"></textarea>
+        <p id="err-transcript" class="field-error" hidden></p>
+      </div>
+      <button type="button" id="score" class="primary">Score the call</button>
+      <p id="form-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">Score</h2>
+      <p id="empty" class="muted">Pick an example or paste a transcript to see the score.</p>
+      <div id="result" class="stack" hidden aria-live="polite">
+        <div id="headline" data-result></div>
+        <ul id="checklist" class="check"></ul>
+        <div id="flags"></div>
+        <div id="row"></div>
+        <div id="slack"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own call recordings, sheet and team channel.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)';
+  const TIME = "(?:\\d{1,2}(?::\\d{2})?\\s?(?:a\\.?m\\.?|p\\.?m\\.?)|noon|\\d{1,2} o'clock)";
+  const DATETIME = new RegExp(`\\b${DAY}\\b.{0,40}?\\b${TIME}|\\b${TIME}.{0,40}?\\b${DAY}\\b`, 'i');
+
+  const strip = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ');
+  const oneLine = (v) => strip(v).replace(/\s+/g, ' ').trim();
+  const norm = (s) => String(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const has = (text, phrase) => new RegExp('(^|[^a-z0-9])' + escRe(norm(phrase)) + '($|[^a-z0-9])').test(norm(text));
+  const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+  /** Agent:/Caller: lines (also Rep:/Customer:, any case). Unlabelled lines continue the line above. */
+  function parseTranscript(raw) {
+    const turns = [];
+    let unlabelled = 0;
+    for (const line of strip(raw).split('\n')) {
+      const l = line.replace(/\s+/g, ' ').trim();
+      if (!l) continue;
+      const m = l.match(/^(agent|rep|caller|customer)\s*[:：-]\s*(.*)$/i);
+      if (m) turns.push({ n: turns.length + 1, who: /^(agent|rep)$/i.test(m[1]) ? 'agent' : 'caller', text: m[2].trim() });
+      else if (turns.length) turns[turns.length - 1].text = (turns[turns.length - 1].text + ' ' + l).trim();
+      else unlabelled++;
+    }
+    return { turns: turns.filter((t) => t.text), unlabelled };
+  }
+
+  const bizVars = (cfg) => ({ business: cfg.business.name, business2: cfg.business.name.split(/\s+/).slice(0, 2).join(' ') });
+
+  /** Rule verdicts: for each checklist item, the first agent line that shows it. */
+  function evaluateRules(turns, cfg = CFG) {
+    const agentTurns = turns.filter((t) => t.who === 'agent');
+    return cfg.checklist.map((item) => {
+      const pool = item.firstAgentLines ? agentTurns.slice(0, item.firstAgentLines) : agentTurns;
+      const hit = pool.find((t) => (item.kind === 'datetime' ? DATETIME.test(t.text) : item.phrases.some((p) => has(t.text, fill(p, bizVars(cfg))))));
+      return hit ? { id: item.id, found: true, quote: hit.text, n: hit.n } : { id: item.id, found: false, quote: '' };
+    });
+  }
+
+  /** Prices not in config, and rude words, in the agent's lines. */
+  function redFlags(turns, cfg = CFG) {
+    const allowed = new Set(cfg.prices.map((p) => p.price));
+    const flags = [];
+    for (const t of turns.filter((x) => x.who === 'agent')) {
+      const bad = (t.text.match(/\$\s?\d{1,3}(?:,\d{3})+(?:\.\d\d)?|\$\s?\d+(?:\.\d\d)?/g) || []).map((p) => p.replace(/\s/g, '')).filter((p) => !allowed.has(p));
+      if (bad.length) flags.push({ type: 'price', n: t.n, quote: t.text, detail: `Promised a price that isn't on the price list: ${bad.join(', ')}` });
+      const rude = cfg.rudeWords.filter((w) => has(t.text, w));
+      if (rude.length) flags.push({ type: 'rude', n: t.n, quote: t.text, detail: `Rude or dismissive words: ${rude.map((w) => `"${w}"`).join(', ')}` });
+    }
+    return flags;
+  }
+
+  /** Every quote marked as found must be in one of the agent's lines. Returns the line numbers too. */
+  function verifyQuotes(turns, verdicts) {
+    const bad = [];
+    const located = verdicts.map((v) => {
+      if (!v.found) return { ...v, quote: '' };
+      const q = norm(v.quote || '');
+      const t = q.length >= 4 && turns.find((x) => x.who === 'agent' && norm(x.text).includes(q));
+      if (!t) { bad.push(v.id); return { ...v, found: false }; }
+      return { ...v, n: t.n };
+    });
+    return { ok: bad.length === 0, bad, verdicts: located };
+  }
+
+  /** Score, rating, coaching, the sheet row and the Slack note, from per-item verdicts. */
+  function buildResult(turns, verdicts, meta, cfg = CFG) {
+    const items = cfg.checklist.map((c) => {
+      const v = verdicts.find((x) => x.id === c.id);
+      const found = !!(v && v.found);
+      return { id: c.id, label: c.label, points: c.points, found, evidence: found ? { n: v.n, quote: v.quote } : null };
+    });
+    const score = items.filter((i) => i.found).reduce((a, i) => a + i.points, 0);
+    const rating = cfg.ratings.find((r) => score >= r.min).label;
+    const vars = { ...bizVars(cfg), agent: meta.agent };
+    const coaching = cfg.checklist.filter((c) => !items.find((i) => i.id === c.id).found).map((c) => ({ id: c.id, label: c.label, tip: fill(c.coach, vars) }));
+    const flags = redFlags(turns, cfg);
+    const row = {
+      call_id: meta.callId, agent: meta.agent, score, rating,
+      missed: coaching.map((c) => c.label).join('; ') || 'none',
+      red_flags: flags.map((f) => f.detail).join('; ') || 'none',
+    };
+    const lines = [`Coaching for ${meta.agent}, call ${meta.callId}: ${score}/100 (${rating})`];
+    if (!coaching.length) lines.push('Nice call: every checklist item was there.');
+    for (const c of coaching) lines.push(`• Missed: ${c.label}. ${c.tip}`);
+    for (const f of flags) lines.push(`⚑ ${f.detail}. Line ${f.n}: "${clip(f.quote, 120)}"`);
+    if (flags.length) lines.push('A manager should listen to this call.');
+    return { items, score, rating, coaching, redFlags: flags, row, slack: lines.join('\n') };
+  }
+
+  /** Check the input, then score the call by the rules, or send it to a person if it can't be scored. */
+  function scoreCall(input, cfg = CFG) {
+    const transcript = String(input.transcript ?? '');
+    const agent = oneLine(input.agent);
+    const callId = oneLine(input.callId) || 'pasted call';
+    const errors = {};
+    if (!transcript.trim()) errors.transcript = 'Paste a transcript, or pick an example.';
+    else if (transcript.length > cfg.maxChars) errors.transcript = `That transcript is too long (${transcript.length.toLocaleString('en-US')} characters). Keep it under ${cfg.maxChars.toLocaleString('en-US')}.`;
+    if (!agent) errors.agent = "Enter the agent's name.";
+    else if (agent.length > 60) errors.agent = "The agent's name is too long. Keep it under 60 characters.";
+    if (callId.length > 60) errors.callId = 'The call ID is too long.';
+    if (Object.keys(errors).length) return { ok: false, errors };
+
+    const meta = { agent, callId };
+    const { turns } = parseTranscript(transcript);
+    const agentLines = turns.filter((t) => t.who === 'agent').length;
+    let reason = '';
+    if (!turns.length) reason = "Can't read this as a call: no line starts with \"Agent:\" or \"Caller:\".";
+    else if (turns.length < cfg.minLines || agentLines < cfg.minAgentLines) {
+      reason = `Too short to score fairly: ${turns.length} lines, ${agentLines} from the agent (needs at least ${cfg.minLines}, with ${cfg.minAgentLines} from the agent).`;
+    }
+    if (reason) {
+      return { ok: true, scored: false, reason, turns, meta, person: { text: `Call ${callId} (${agent}) was not scored. ${reason} Please listen to the recording.` } };
+    }
+    return { ok: true, scored: true, turns, meta, ...buildResult(turns, evaluateRules(turns, cfg), meta, cfg) };
+  }
+
+  /** An example call from config, with {business} filled in. */
+  function example(id, cfg = CFG) {
+    const ex = cfg.sampleData.examples.find((e) => e.id === id);
+    return ex && { ...ex, transcript: fill(ex.transcript, bizVars(cfg)) };
+  }
+
+  window.Sample = { scoreCall, parseTranscript, evaluateRules, redFlags, verifyQuotes, buildResult, example };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Call scoring · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = CFG.aiModel;
+
+  function showErrors(errors) {
+    for (const [k, sel] of [['agent', '#agent'], ['transcript', '#transcript']]) {
+      $(sel).setAttribute('aria-invalid', errors[k] ? 'true' : 'false');
+      $('#err-' + k).textContent = errors[k] || '';
+      $('#err-' + k).hidden = !errors[k];
+    }
+  }
+
+  const outbox = (tag, ...kids) => h('div', { className: 'outbox' }, h('span', { className: 'tag', textContent: tag }), ...kids);
+
+  function render(r) {
+    if (!r.scored) {
+      $('#headline').replaceChildren(h('div', { className: 'note unscored' }, h('strong', { textContent: 'Not scored: sent to a person' }), h('p', { textContent: r.reason })));
+      $('#checklist').replaceChildren();
+      $('#flags').replaceChildren();
+      $('#row').replaceChildren();
+      $('#slack').replaceChildren(outbox(`Message that would be sent to Slack ${CFG.slack.channel}`, h('pre', { textContent: r.person.text })));
+    } else {
+      $('#headline').replaceChildren(h('div', { className: 'score' },
+        h('span', { className: 'num', textContent: String(r.score) }), h('span', { className: 'muted', textContent: 'of 100' }),
+        h('span', { className: 'badge ' + r.rating.split(' ')[0], textContent: r.rating })));
+      $('#checklist').replaceChildren(...r.items.map((i) => h('li', { className: i.found ? 'hit' : 'miss' },
+        h('div', { className: 'head' }, h('span', {}, h('span', { className: 'mark', textContent: i.found ? '✓' : '✗' }), i.label),
+          h('span', { className: 'pts', textContent: `${i.found ? i.points : 0} / ${i.points}` })),
+        i.found ? h('span', { className: 'quote', textContent: `Line ${i.evidence.n}: "${i.evidence.quote}"` }) : h('span', { className: 'missing', textContent: 'Not found in the agent\'s lines' }))));
+      $('#flags').replaceChildren(...(r.redFlags.length ? [h('div', { className: 'redflags' }, h('h3', { textContent: 'Red flags' }),
+        h('ul', { className: 'flags' }, ...r.redFlags.map((f) => h('li', { textContent: `${f.detail}. Line ${f.n}: "${f.quote}"` }))))] : []));
+      $('#row').replaceChildren(outbox(`Score row that would be added to Google Sheets (${CFG.sheet.name})`,
+        h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(r.row).map(([k, v]) => h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: String(v) })))))));
+      $('#slack').replaceChildren(outbox(`Coaching note that would be sent to Slack ${CFG.slack.channel}`, h('pre', { textContent: r.slack })));
+    }
+    $('#empty').hidden = true;
+    $('#result').hidden = false;
+  }
+
+  function run() {
+    const r = S.scoreCall({ agent: $('#agent').value, callId: $('#call-id').value, transcript: $('#transcript').value });
+    if (!r.ok) {
+      showErrors(r.errors);
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was scored or sent.`;
+      $('#form-error').hidden = false;
+      $('#result').hidden = true;
+      $('#empty').hidden = false;
+      return;
+    }
+    showErrors({});
+    $('#form-error').hidden = true;
+    render(r);
+    if (window.innerWidth < 820) $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('#examples').append(...CFG.sampleData.examples.map((e) => S.example(e.id)).map((ex) => {
+    const b = h('button', { type: 'button', dataset: { example: ex.id }, textContent: ex.label });
+    if (ex.id === 'poor') b.setAttribute('data-demo', '');
+    b.addEventListener('click', () => {
+      $('#agent').value = ex.agent;
+      $('#call-id').value = ex.callId;
+      $('#transcript').value = ex.transcript;
+      run();
+    });
+    return b;
+  }));
+  $('#score').addEventListener('click', run);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Little Lark Coloring Books" },
+  colors: { accent: "#c2410c" },
+  tools: ["n8n", "Shopify", "Slack"],
+  personalisation: {
+    nameMax: 20,                          // characters that fit on the cover
+    nameChars: "\\p{L}\\p{M} '’-",        // letters (any language), spaces, apostrophes, hyphens
+    nameCharsText: "letters, spaces, hyphens and apostrophes",
+    themes: [
+      { name: "Dinosaurs", code: "DINO" }, { name: "Space", code: "SPACE" }, { name: "Ocean", code: "OCEAN" },
+      { name: "Fairy tales", code: "FAIRY" }, { name: "Farm animals", code: "FARM" }, { name: "Trucks", code: "TRUCK" }
+    ],
+    pages: [24, 32, 48],
+    maxQty: 10
+  },
+  shipping: {
+    supported: ["US", "CA", "GB", "AU", "IE", "NZ"],
+    names: { US: "United States", CA: "Canada", GB: "United Kingdom", AU: "Australia", IE: "Ireland", NZ: "New Zealand", DE: "Germany", BR: "Brazil", JP: "Japan" },
+    method: "standard"
+  },
+  duplicates: { sameCustomerMinutes: 10, keepSentDays: 365 },
+  printService: { jobPrefix: "LL-", retry: { tries: 3, waitSeconds: 5 } },
+  slack: { channel: "#print-orders" },
+  sampleData: {
+    now: "2027-01-11T15:30:00Z",
+    sent: [
+      { orderId: "1038", email: "sam.okoro@example.com", items: [{ child: "Ada", theme: "Space", pages: 32, qty: 1 }], job: "LL-1038", at: "2027-01-11T15:26:00Z" }
+    ],
+    examples: {
+      good: { label: "Good order", orderId: "#1042", customer: "Harper Quinn", email: "harper.quinn@example.com", country: "US",
+        items: [{ child: "Maya", theme: "Dinosaurs", pages: "32", qty: "1" }, { child: "Leo O'Brien", theme: "Space", pages: "24", qty: "2" }] },
+      badName: { label: "Bad name and theme", orderId: "#1043", customer: "Noor Haddad", email: "noor.haddad@example.org", country: "GB",
+        items: [{ child: "Ella-Rose 3rd!", theme: "Pirates", pages: "32", qty: "1" }] },
+      country: { label: "Country not shipped", orderId: "#1044", customer: "Tomás Silva", email: "tomas.silva@example.com", country: "BR",
+        items: [{ child: "Luna", theme: "Fairy tales", pages: "24", qty: "1" }] },
+      repeat: { label: "Double order", orderId: "#1045", customer: "Sam Okoro", email: "sam.okoro@example.com", country: "CA",
+        items: [{ child: "Ada", theme: "Space", pages: "32", qty: "1" }] }
+    }
+  }
+};
+</script>
+<title>Store orders to a print service · Working sample</title>
+<style>
+:root { --accent: #c2410c; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --good: #067647; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; min-width: 0; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 0; margin: 0 0 12px; min-width: 0; }
+legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 15px; margin: 4px 0 12px; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.demo { margin: 0 0 16px; }
+.demo button { font-weight: 600; border-color: var(--accent); color: var(--accent); }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.decision { margin: 0; padding: 4px 0 4px 12px; border-left: 4px solid var(--good); font-weight: 600; }
+.decision.hold, .decision.fail { border-left-color: var(--bad); }
+.decision.skip { border-left-color: var(--muted); }
+ul.checks { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+ul.checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+ul.checks .mark { font-weight: 700; }
+ul.checks .ok .mark { color: var(--good); }
+ul.checks .no .mark { color: var(--bad); }
+ul.checks .name { font-weight: 600; display: block; }
+ol.attempts { margin: 0; padding-left: 20px; font-size: 14px; }
+ul.sent { list-style: none; padding: 0; margin: 0; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Store orders to a print service</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A paid order comes in. The personalisation, shipping country and duplicates are checked, then the print job goes to the print service. A problem holds the order and alerts the team. You can also try a print service error.</p>
+  <p class="demo"><button type="button" data-demo>Process the example order</button></p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">Paid order</h2>
+      <div class="chips" id="chips">Examples:</div>
+      <form id="order" novalidate autocomplete="off">
+        <div class="row2">
+          <div class="field">
+            <label for="f-orderId">Order number</label>
+            <input id="f-orderId" aria-describedby="err-orderId">
+            <p id="err-orderId" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-country">Ship to</label>
+            <select id="f-country" aria-describedby="err-country"></select>
+            <p id="err-country" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-customer">Customer</label>
+          <input id="f-customer" aria-describedby="err-customer">
+          <p id="err-customer" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-email">Email</label>
+          <input id="f-email" type="email" inputmode="email" aria-describedby="err-email">
+          <p id="err-email" class="field-error" hidden></p>
+        </div>
+        <datalist id="themes"></datalist>
+        <div id="books"></div>
+        <p id="err-items" class="field-error" hidden style="margin:-4px 0 12px"></p>
+        <label class="check" for="f-fail"><input type="checkbox" id="f-fail"> <span>Simulate a print service error (503)</span></label>
+        <button type="submit" id="process" class="primary">Process order</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">What happens</h2>
+      <p id="res-empty" class="muted">Process an order to see each check, and what would be sent.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <p id="decision" class="decision" data-result></p>
+        <ul id="checks" class="checks"></ul>
+        <div id="job" class="outbox" hidden></div>
+        <div id="attempts-box" class="note" hidden><span class="tag">Retry plan</span><ol id="attempts" class="attempts"></ol><p class="muted" style="margin:6px 0 0">Then it gives up: the team is alerted, a note goes on the order, and the order id is not marked sent, so it can be retried.</p></div>
+        <div id="alert" class="outbox" hidden></div>
+        <div id="note" class="outbox" hidden></div>
+      </div>
+      <div class="note" style="margin-top:16px">
+        <span class="tag">Sent order ids (kept in the workflow's static data)</span>
+        <ul id="sent-ids" class="sent"></ul>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own store, print service and channel.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const LIMITS = { customer: 100, email: 254, child: 200, theme: 60 };
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max.toLocaleString('en-US')}.`;
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
+  const stamp = (iso) => { const d = new Date(iso); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()} ${hms(d.getTime()).slice(0, 5)} UTC`; };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1]);
+
+  /** Check the order's own fields. Returns { ok, errors, order }; books are checked later, so a bad one holds the order. */
+  function validateOrder(input, cfg = CFG) {
+    const v = {};
+    for (const k of ['orderId', 'customer', 'email', 'country']) v[k] = clean(input?.[k]);
+    const errors = {};
+    if (!v.orderId) errors.orderId = 'Enter the order number.';
+    else if (!/^#?\d{3,10}$/.test(v.orderId)) errors.orderId = 'An order number looks like #1042.';
+    if (!v.customer) errors.customer = "Enter the customer's name.";
+    else if (v.customer.length > LIMITS.customer) errors.customer = tooLong('Name', v.customer.length, LIMITS.customer);
+    if (!v.email) errors.email = 'Enter an email address.';
+    else if (v.email.length > LIMITS.email || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v.email) || !/\.[^\s@.]{2,}$/.test(v.email))
+      errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    const code = v.country.toUpperCase();
+    if (!code) errors.country = 'Choose where it ships.';
+    else if (!cfg.shipping.names[code]) errors.country = 'Choose a country from the list.';
+    const items = (Array.isArray(input?.items) ? input.items : [])
+      .map((it) => ({ child: clean(it?.child), theme: clean(it?.theme), pages: clean(it?.pages), qty: clean(it?.qty) }))
+      .filter((it) => it.child || it.theme);
+    if (!items.length) errors.items = "Add at least one book: the child's name and a theme.";
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, order: ok ? { orderId: v.orderId.replace('#', ''), customer: v.customer, email: v.email.toLowerCase(), country: code, items } : null };
+  }
+
+  const themeOf = (name, cfg) => cfg.personalisation.themes.find((t) => t.name.toLowerCase() === name.toLowerCase());
+
+  /** Problems with one book's personalisation, in plain words. */
+  function bookProblems(it, n, cfg = CFG) {
+    const p = cfg.personalisation;
+    const out = [];
+    const b = `Book ${n}`;
+    if (!it.child) out.push(`${b}: no child's name given.`);
+    else if ([...it.child].length > p.nameMax) out.push(`${b}: the child's name is ${[...it.child].length.toLocaleString('en-US')} characters; the cover fits ${p.nameMax}.`);
+    else {
+      const ok = new RegExp(`^[${p.nameChars}]$`, 'u');
+      const bad = [...new Set([...it.child].filter((ch) => !ok.test(ch)))];
+      if (bad.length) out.push(`${b}: "${it.child}" has characters the cover can't print: ${bad.slice(0, 5).map((c) => `"${c}"`).join(', ')}. Use ${p.nameCharsText}.`);
+    }
+    if (!it.theme) out.push(`${b}: no theme given.`);
+    else if (!themeOf(it.theme, cfg)) out.push(`${b}: "${clip(it.theme, LIMITS.theme)}" is not a theme we print. Themes: ${p.themes.map((t) => t.name).join(', ')}.`);
+    if (!p.pages.includes(Number(it.pages))) out.push(`${b}: ${it.pages ? `${clip(it.pages, 20)} pages is not a page count we print` : 'no page count'}. We print ${listWords(p.pages.map(String))} pages.`);
+    const q = it.qty === '' ? 1 : Number(it.qty);
+    if (!Number.isInteger(q) || q < 1 || q > p.maxQty) out.push(`${b}: quantity must be 1 to ${p.maxQty}.`);
+    return out;
+  }
+
+  /** Same books, in any order: used to spot a double order. */
+  function itemsKey(items) {
+    return items.map((it) => [String(it.theme).toLowerCase(), String(it.child).toLowerCase(), Number(it.pages), it.qty === '' || it.qty == null ? 1 : Number(it.qty)].join('|')).sort().join(';');
+  }
+
+  /** The sent-order log the sample starts with (the live workflow keeps it in static data). */
+  function initialLog(cfg = CFG) {
+    return cfg.sampleData.sent.map((e) => ({ orderId: e.orderId, email: e.email, itemsKey: itemsKey(e.items), job: e.job, at: e.at }));
+  }
+
+  /** The Slack alert and order note for a held order. */
+  function holdMessages(orderId, customer, problems, cfg = CFG) {
+    return {
+      alert: { channel: cfg.slack.channel, text: `Order #${orderId} (${customer}) is held, not sent to print:\n${problems.map((p) => '• ' + p).join('\n')}\nFix it in Shopify, then resend.` },
+      note: { text: `Held, not sent to print: ${problems.join(' ')}` },
+    };
+  }
+
+  /**
+   * Decide what to do with a paid order: send, hold (with problems, alert and note) or skip (already sent).
+   * sentLog: [{ orderId, email, itemsKey, job, at }].
+   */
+  function processOrder(input, sentLog, nowIso, cfg = CFG) {
+    const v = validateOrder(input, cfg);
+    if (!v.ok) return { ok: false, errors: v.errors };
+    const o = v.order;
+    const now = Date.parse(nowIso);
+    const checks = [];
+
+    const pers = o.items.flatMap((it, i) => bookProblems(it, i + 1, cfg));
+    checks.push({ name: 'Personalisation', ok: !pers.length, text: pers.length ? pers.join(' ') : `${o.items.length} book${o.items.length > 1 ? 's' : ''}: names, themes and page counts are all printable.` });
+
+    const country = cfg.shipping.names[o.country];
+    const ships = cfg.shipping.supported.includes(o.country);
+    const shipText = ships ? `${country} is a country we ship to.` : `We don't ship to ${country} yet. We ship to ${cfg.shipping.supported.map((c) => cfg.shipping.names[c] || c).join(', ')}.`;
+    checks.push({ name: 'Shipping', ok: ships, text: shipText });
+
+    const same = sentLog.find((e) => e.orderId === o.orderId);
+    checks.push({ name: 'Order not sent before', ok: !same, text: same ? `Order #${o.orderId} was already sent to print at ${stamp(same.at)} as job ${same.job}.` : `Order #${o.orderId} has not been sent before.` });
+
+    const key = itemsKey(o.items);
+    const win = cfg.duplicates.sameCustomerMinutes;
+    const twin = sentLog.filter((e) => e.orderId !== o.orderId && e.email === o.email && e.itemsKey === key && now - Date.parse(e.at) >= 0 && now - Date.parse(e.at) < win * 60000)
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+    const mins = twin ? Math.round((now - Date.parse(twin.at)) / 60000) : 0;
+    const twinText = twin
+      ? `Possible double order: the same customer and books as #${twin.orderId}, sent ${mins === 1 ? '1 minute' : mins + ' minutes'} ago.`
+      : `No order with the same customer and books in the last ${win} minutes.`;
+    checks.push({ name: 'Not a double order', ok: !twin, text: twinText });
+
+    if (same) return { ok: true, order: o, action: 'skip', checks, problems: [], reason: `Order #${o.orderId} was already sent to print (job ${same.job}), so it is not sent again.`, job: null, alert: null, note: null };
+
+    const problems = [...pers, ...(ships ? [] : [shipText]), ...(twin ? [twinText] : [])];
+    if (problems.length) return { ok: true, order: o, action: 'hold', checks, problems, job: null, ...holdMessages(o.orderId, o.customer, problems, cfg) };
+
+    const job = {
+      external_id: cfg.printService.jobPrefix + o.orderId,
+      idempotency_key: 'order-' + o.orderId,
+      shipping: { name: o.customer, country: o.country, method: cfg.shipping.method },
+      items: o.items.map((it) => {
+        const t = themeOf(it.theme, cfg);
+        return { sku: `BOOK-${t.code}-${Number(it.pages)}`, quantity: it.qty === '' ? 1 : Number(it.qty), pages: Number(it.pages), theme: t.name, personalisation: { child_name: it.child } };
+      }),
+    };
+    return { ok: true, order: o, action: 'send', checks, problems: [], job, alert: null, note: null };
+  }
+
+  /** Remember a sent order (after the print service said yes); drops entries past keepSentDays. */
+  function recordSent(sentLog, order, jobRef, nowIso, cfg = CFG) {
+    const keep = cfg.duplicates.keepSentDays * 864e5;
+    const now = Date.parse(nowIso);
+    return [...sentLog.filter((e) => now - Date.parse(e.at) < keep && e.orderId !== order.orderId),
+      { orderId: order.orderId, email: order.email, itemsKey: itemsKey(order.items), job: jobRef, at: nowIso }];
+  }
+
+  const sentNote = (jobRef, nowIso) => `Sent to print as job ${jobRef} on ${stamp(nowIso)}.`;
+
+  /** The print service kept failing: the tries made, then the alert and note. The order is not marked sent. */
+  function printFailed(order, job, error, nowIso, cfg = CFG) {
+    const r = cfg.printService.retry;
+    const start = Date.parse(nowIso);
+    const err = clip(clean(error) || 'no reply', 200);
+    const attempts = Array.from({ length: r.tries }, (_, i) => ({ n: i + 1, at: hms(start + i * r.waitSeconds * 1000), result: err }));
+    return {
+      attempts,
+      alert: { channel: cfg.slack.channel, text: `Print job ${job.external_id} for order #${order.orderId} (${order.customer}) failed after ${r.tries} tries: ${err}.\nNot printed yet. Retry the run in n8n once the print service is back.` },
+      note: { text: `Not printed yet: the print service returned an error (${err}) after ${r.tries} tries. The team has been alerted. ${stamp(nowIso)}.` },
+    };
+  }
+
+  window.Sample = { validateOrder, bookProblems, itemsKey, initialLog, holdMessages, processOrder, recordSent, sentNote, printFailed, stamp };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const NOW = CFG.sampleData.now;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  let log = S.initialLog();
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Store orders to a print service · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  $('#f-country').replaceChildren(h('option', { value: '', textContent: 'Choose' }),
+    ...Object.entries(CFG.shipping.names).map(([code, name]) => h('option', { value: code, textContent: name })));
+  $('#themes').replaceChildren(...CFG.personalisation.themes.map((t) => h('option', { value: t.name })));
+  const pageOpts = () => [h('option', { value: '', textContent: 'Pages' }), ...CFG.personalisation.pages.map((p) => h('option', { value: String(p), textContent: `${p} pages` }))];
+  $('#books').append(...[0, 1].map((i) => h('fieldset', {},
+    h('legend', { textContent: i === 0 ? 'Book 1' : 'Book 2 (optional)' }),
+    h('div', { className: 'field' }, h('label', { htmlFor: `f-child-${i}`, textContent: "Child's name" }), h('input', { id: `f-child-${i}` })),
+    h('div', { className: 'field' }, h('label', { htmlFor: `f-theme-${i}`, textContent: 'Theme' }), h('input', { id: `f-theme-${i}`, autocomplete: 'off' })),
+    h('div', { className: 'row2' },
+      h('div', { className: 'field' }, h('label', { htmlFor: `f-pages-${i}`, textContent: 'Page count' }), h('select', { id: `f-pages-${i}` }, ...pageOpts())),
+      h('div', { className: 'field' }, h('label', { htmlFor: `f-qty-${i}`, textContent: 'Quantity' }), h('input', { id: `f-qty-${i}`, inputMode: 'numeric', placeholder: '1' }))))));
+  for (const i of [0, 1]) $(`#f-theme-${i}`).setAttribute('list', 'themes');
+
+  const EX = CFG.sampleData.examples;
+  $('#chips').append(...Object.entries(EX).map(([k, ex]) => h('button', { type: 'button', dataset: { fill: k }, textContent: ex.label })));
+  const FIELDS = ['orderId', 'customer', 'email', 'country'];
+
+  function readForm() {
+    const o = Object.fromEntries(FIELDS.map((f) => [f, $('#f-' + f).value]));
+    o.items = [0, 1].map((i) => ({ child: $(`#f-child-${i}`).value, theme: $(`#f-theme-${i}`).value, pages: $(`#f-pages-${i}`).value, qty: $(`#f-qty-${i}`).value }));
+    return o;
+  }
+
+  function fill(key) {
+    const ex = EX[key];
+    for (const f of FIELDS) $('#f-' + f).value = ex[f] || '';
+    [0, 1].forEach((i) => {
+      const it = ex.items[i] || {};
+      $(`#f-child-${i}`).value = it.child || '';
+      $(`#f-theme-${i}`).value = it.theme || '';
+      $(`#f-pages-${i}`).value = it.pages || '';
+      $(`#f-qty-${i}`).value = it.qty || '';
+    });
+    showErrors({});
+    $('#form-error').hidden = true;
+  }
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      $('#f-' + f).setAttribute('aria-invalid', errors[f] ? 'true' : 'false');
+      $('#err-' + f).textContent = errors[f] || '';
+      $('#err-' + f).hidden = !errors[f];
+    }
+    $('#f-child-0').setAttribute('aria-invalid', errors.items ? 'true' : 'false');
+    $('#err-items').textContent = errors.items || '';
+    $('#err-items').hidden = !errors.items;
+  }
+
+  function renderLog() {
+    $('#sent-ids').replaceChildren(...log.map((e) => h('li', { textContent: `#${e.orderId} → ${e.job} · ${S.stamp(e.at)}` })));
+  }
+
+  const box = (id, tag, content) => {
+    const el = $(id);
+    el.replaceChildren(h('span', { className: 'tag', textContent: tag }), content);
+    el.hidden = false;
+  };
+
+  function process() {
+    const r = S.processOrder(readForm(), log, NOW);
+    showErrors(r.ok ? {} : r.errors);
+    if (!r.ok) {
+      const n = Object.keys(r.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was sent.`;
+      $('#form-error').hidden = false;
+      $('#results').hidden = true;
+      $('#res-empty').hidden = false;
+      const first = FIELDS.find((f) => r.errors[f]);
+      (first ? $('#f-' + first) : $('#f-child-0')).focus();
+      return false;
+    }
+    $('#form-error').hidden = true;
+    for (const id of ['#job', '#alert', '#note', '#attempts-box']) $(id).hidden = true;
+
+    $('#checks').replaceChildren(...r.checks.map((c) => h('li', { className: c.ok ? 'ok' : 'no' },
+      h('span', { className: 'mark', textContent: c.ok ? '✓' : '✗', ariaLabel: c.ok ? 'passed' : 'failed' }),
+      h('span', {}, h('span', { className: 'name', textContent: c.name }), h('span', { textContent: c.text })))));
+
+    const d = $('#decision');
+    const o = r.order;
+    if (r.action === 'skip') {
+      d.className = 'decision skip';
+      d.textContent = `Not sent again. ${r.reason}`;
+    } else if (r.action === 'hold') {
+      d.className = 'decision hold';
+      d.textContent = `Held: ${r.problems.length} problem${r.problems.length > 1 ? 's' : ''}. Not sent to print; the team gets an alert.`;
+      box('#alert', `Slack alert that would be posted to ${r.alert.channel}`, h('pre', { textContent: r.alert.text }));
+      box('#note', `Order note that would be added in Shopify (#${o.orderId})`, h('pre', { textContent: r.note.text }));
+    } else {
+      const fail = $('#f-fail').checked;
+      box('#job', fail ? `Print job that would be sent to the print service (tried ${CFG.printService.retry.tries} times)` : 'Print job that would be sent to the print service', h('pre', { textContent: JSON.stringify(r.job, null, 2) }));
+      if (fail) {
+        const f = S.printFailed(o, r.job, '503 Service Unavailable', NOW);
+        $('#attempts').replaceChildren(...f.attempts.map((a) => h('li', { textContent: `Try ${a.n} at ${a.at} UTC: ${a.result}` })));
+        $('#attempts-box').hidden = false;
+        d.className = 'decision fail';
+        d.textContent = `Not printed: the print service failed ${f.attempts.length} times. Team alerted.`;
+        box('#alert', `Slack alert that would be posted to ${f.alert.channel}`, h('pre', { textContent: f.alert.text }));
+        box('#note', `Order note that would be added in Shopify (#${o.orderId})`, h('pre', { textContent: f.note.text }));
+      } else {
+        log = S.recordSent(log, o, r.job.external_id, NOW);
+        renderLog();
+        d.className = 'decision';
+        d.textContent = `Sent to print as job ${r.job.external_id}. Order id kept so it's never sent twice.`;
+        box('#note', `Order note that would be added in Shopify (#${o.orderId})`, h('pre', { textContent: S.sentNote(r.job.external_id, NOW) }));
+      }
+    }
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    return true;
+  }
+
+  $('#order').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (process() && window.innerWidth < 780) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => fill(b.dataset.fill)));
+  $('[data-demo]').addEventListener('click', () => {
+    fill('good');
+    $('#f-fail').checked = false;
+    if (process()) $('#results').scrollIntoView({ block: 'start' });
+  });
+  renderLog();
+})();
+</script>
+</body>
+</html>

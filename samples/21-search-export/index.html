@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Bluefin Market Research" },
+  colors: { accent: "#155e75" },
+  tools: ["n8n", "Google Custom Search", "Google Sheets"],
+  search: { api: "Google Custom Search", perCall: 10, minResults: 10, maxResults: 100, maxQueryChars: 200 },
+  // The search API's daily call limit on your own project. usedToday is where this sample starts.
+  quota: { perDay: 100, usedToday: 92, resets: "midnight Pacific time", timeZone: "America/Los_Angeles" },
+  countries: [
+    { code: "us", name: "United States", gl: "us", cr: "countryUS" },
+    { code: "uk", name: "United Kingdom", gl: "uk", cr: "countryUK" },
+    { code: "ca", name: "Canada", gl: "ca", cr: "countryCA" },
+    { code: "au", name: "Australia", gl: "au", cr: "countryAU" },
+    { code: "in", name: "India", gl: "in", cr: "countryIN" },
+    { code: "de", name: "Germany", gl: "de", cr: "countryDE" }
+  ],
+  sheet: {
+    system: "Google Sheets", file: "Search exports", tab: "Results",
+    columns: [
+      { key: "query", name: "Query" }, { key: "country", name: "Country" }, { key: "rank", name: "Rank" },
+      { key: "title", name: "Title" }, { key: "link", name: "Link" }, { key: "snippet", name: "Snippet" },
+      { key: "collected", name: "Collected" }
+    ]
+  },
+  sampleData: {
+    seed: 21,
+    // Made-up sites. Links are shown without a scheme.
+    sites: [
+      { domain: "harborline-insights.example", name: "Harborline Insights", path: "reports" },
+      { domain: "pollwise.example", name: "Pollwise", path: "surveys" },
+      { domain: "tradewind-journal.example", name: "Tradewind Journal", path: "articles" },
+      { domain: "shelfscan.example", name: "ShelfScan", path: "categories" },
+      { domain: "northpoint-data.example", name: "Northpoint Data", path: "datasets" },
+      { domain: "marketlantern.example", name: "Market Lantern", path: "briefs" },
+      { domain: "copperfield-review.example", name: "Copperfield Review", path: "features" },
+      { domain: "fieldnote-forum.example", name: "Fieldnote Forum", path: "threads" }
+    ],
+    // {q} is the query in lower case, {Q} the same with a capital, {C} the country.
+    titles: ["{Q}: market overview for {C}", "What shoppers look for in {q}", "{Q} brands compared", "Price notes: {q}", "{Q} trends to watch",
+      "How {q} are sold online", "{Q}: buyer questions answered", "Shelf report: {q}", "{Q} category overview", "Forum: where do you buy {q}?"],
+    snippets: [
+      "A look at how {q} are priced and sold across {C}, with notes on packaging and shelf placement.",
+      "Shoppers in {C} were asked what matters when they choose {q}: taste, price, size and where to buy.",
+      "Side-by-side notes on the main {q} brands: ingredients, pack sizes and where each one is stocked.",
+      "Weekly price notes for {q} from online stores, updated every Monday.",
+      "Analysts discuss where demand for {q} may head over the next year, and what could change it.",
+      "Buyers compare where they find {q} and what they usually pay.",
+      "Category overview of {q}: who buys them, when, and through which channels.",
+      "Notes from a trade show panel on {q} and the stores carrying them."
+    ],
+    // Places where the made-up search repeats a link it already gave, the way real results can across pages.
+    duplicates: [
+      { rank: 7, of: 2, variant: "www" }, { rank: 15, of: 4, variant: "slash" }, { rank: 23, of: 11, variant: "utm" },
+      { rank: 38, of: 30, variant: "same" }, { rank: 56, of: 19, variant: "www" }, { rank: 71, of: 64, variant: "same" },
+      { rank: 89, of: 45, variant: "slash" }
+    ],
+    examples: {
+      demo: { label: "Protein bars, 30 results", query: "plant-based protein bars", count: 30, country: "us" },
+      over: { label: "100 results (over today's quota)", query: "plant-based protein bars", count: 100, country: "us" }
+    }
+  }
+};
+</script>
+<title>Search results collected and exported · Working sample</title>
+<style>
+:root { --accent: #155e75; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 16px 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 64ch; }
+.stack > * + * { margin-top: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; min-width: 0; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.chips button[data-demo] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.muted { color: var(--muted); font-size: 14px; }
+.quota-line { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.quota-line strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 10px; border-radius: 999px; background: #e9ecef; overflow: hidden; margin: 8px 0 6px; }
+.bar span { display: block; height: 100%; }
+.bar .before { background: #9aa4ae; }
+.bar .now { background: var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+ul.calls { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+ul.notes, ul.dupes { margin: 0; padding-left: 20px; font-size: 14px; }
+ul.dupes li + li, ul.notes li + li { margin-top: 4px; }
+code, .link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+ol.results { list-style: none; margin: 0; padding: 0; }
+ol.results li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); gap: 0 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+ol.results .rank { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; text-align: right; padding-top: 1px; }
+ol.results .title { display: block; font-weight: 600; line-height: 1.3; }
+ol.results .link { display: block; color: var(--accent); margin: 2px 0; }
+ol.results .snippet { display: block; font-size: 14px; color: var(--muted); }
+.linkish { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; font-size: 14px; margin-top: 8px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.outbox pre { margin: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; max-height: 340px; padding: 8px; background: #f8f9fa; border-radius: 6px; }
+.seg { display: inline-flex; border: 1px solid #c9ced4; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+.seg button { border: 0; border-radius: 0; padding: 6px 14px; font-size: 14px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Search results collected and exported</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Type a search and pick how many results to collect. It plans the calls to the search API, checks them against today's quota, removes duplicate links, and shows the rows that would go into a spreadsheet, as CSV or JSON. The results here are made up, on <code>.example</code> sites.</p>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">What to search for</h2>
+      <div class="chips" id="examples">Examples:</div>
+      <form id="form" novalidate autocomplete="off">
+        <div class="field">
+          <label for="query">Search</label>
+          <input id="query" name="query" type="search" aria-describedby="err-query" placeholder="e.g. oat milk">
+          <p id="err-query" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="count">Results</label>
+            <select id="count" name="count" aria-describedby="err-count"></select>
+            <p id="err-count" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="country">Country</label>
+            <select id="country" name="country" aria-describedby="err-country"></select>
+            <p id="err-country" class="field-error" hidden></p>
+          </div>
+        </div>
+        <button type="submit" id="go" class="primary">Collect results</button>
+      </form>
+      <p class="quota-line">Search API calls used today: <strong id="used"></strong>. Each call returns up to <span data-bind="perCall"></span> results. Reload the page to start the count again.</p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <div id="result" class="stack" data-result hidden aria-live="polite">
+      <section class="card" aria-labelledby="plan-h">
+        <h2 id="plan-h">Calls and quota</h2>
+        <div id="plan"></div>
+      </section>
+      <section class="card" aria-labelledby="res-h">
+        <h2 id="res-h">Results</h2>
+        <p id="res-summary" class="muted"></p>
+        <div id="dupes-box" hidden>
+          <h3>Duplicates removed</h3>
+          <ul class="dupes" id="dupes"></ul>
+        </div>
+        <ul class="notes" id="notes" hidden></ul>
+        <ol class="results" id="results"></ol>
+        <button type="button" class="linkish" id="more" hidden></button>
+      </section>
+      <section id="rows-out" class="outbox" aria-label="Export"></section>
+    </div>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run your searches with your own search engine and sheet.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+  function hash(s) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h >>> 0;
+  }
+
+  /** Checks one search request. The query is cleaned of hidden characters; markup stays plain text. */
+  function validate(input = {}, cfg = CFG) {
+    const errors = {};
+    const notes = [];
+    const raw = String(input.query ?? '');
+    const stripped = raw.replace(HIDDEN, ' ');
+    const query = stripped.replace(/\s+/g, ' ').trim();
+    if (stripped !== raw && query) notes.push('Hidden characters were removed from the search.');
+    if (!query) errors.query = 'Type what to search for.';
+    else if (query.length > cfg.search.maxQueryChars) errors.query = `That search is ${query.length.toLocaleString('en-US')} characters long. Keep it to ${cfg.search.maxQueryChars} or fewer.`;
+    const count = Number(input.count);
+    const { minResults: lo, maxResults: hi } = cfg.search;
+    if (input.count == null || input.count === '' || !Number.isInteger(count) || count < lo || count > hi) errors.count = `Pick between ${lo} and ${hi} results.`;
+    const country = String(input.country ?? '').toLowerCase();
+    if (!cfg.countries.some((c) => c.code === country)) errors.country = 'Pick a country from the list.';
+    return { ok: Object.keys(errors).length === 0, errors, notes, query, count, country };
+  }
+
+  /** One API call per perCall results, checked against what is left of today's quota. */
+  function planCalls(count, usedToday, cfg = CFG) {
+    const per = cfg.search.perCall;
+    const day = cfg.quota.perDay;
+    const need = Math.ceil(count / per);
+    const left = Math.max(0, day - usedToday);
+    const base = { need, left, usedToday, perDay: day };
+    if (need > left) {
+      const error = left === 0
+        ? `Today's ${day} search calls are all used (${usedToday} of ${day}). Nothing was searched. The quota resets at ${cfg.quota.resets}.`
+        : `${count} results need ${need} calls, but only ${left} of today's ${day} calls are left (${usedToday} used). Nothing was searched. Ask for ${left * per} results or fewer, or run it after the quota resets at ${cfg.quota.resets}.`;
+      return { ...base, ok: false, error, calls: [] };
+    }
+    const calls = Array.from({ length: need }, (_, i) => ({ n: i + 1, start: i * per + 1, num: Math.min(per, count - i * per) }));
+    return { ...base, ok: true, error: null, calls };
+  }
+
+  /** Made-up search results, shaped like the search API's reply. Same query and country, same results. */
+  function sampleSearch(query, country, start, num, cfg = CFG) {
+    const sd = cfg.sampleData;
+    const q = String(query).trim().toLowerCase();
+    const h = hash(`${sd.seed}|${q}|${country}`);
+    const c = (cfg.countries.find((x) => x.code === country) || { name: country }).name;
+    const fill = (t) => t.replaceAll('{Q}', q.charAt(0).toUpperCase() + q.slice(1)).replaceAll('{q}', q).replaceAll('{C}', c);
+    const slug = q.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'search';
+    const make = (r) => {
+      const site = sd.sites[(h + r * 3) % sd.sites.length];
+      return {
+        title: `${fill(sd.titles[(h + r * 7) % sd.titles.length])} | ${site.name}`,
+        link: `${site.domain}/${site.path}/${slug}-${((h + r * 7919) % 9000) + 1000}`,
+        displayLink: site.domain,
+        snippet: fill(sd.snippets[(h + r * 5) % sd.snippets.length]),
+      };
+    };
+    const items = [];
+    for (let r = start; r < start + num; r++) {
+      const dup = sd.duplicates.find((d) => d.rank === r);
+      const it = make(dup ? dup.of : r);
+      if (dup) it.link = { www: 'www.' + it.link, slash: it.link + '/', utm: it.link + '?utm_source=newsletter', same: it.link }[dup.variant];
+      items.push(it);
+    }
+    return { queries: { request: [{ startIndex: start, count: num, searchTerms: query }] }, items };
+  }
+
+  /** Two links are the same page if they differ only in scheme, "www.", a trailing slash, #part or utm_ tags. */
+  function linkKey(link) {
+    const s = String(link ?? '').trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+    const m = s.match(/^([^/?#]*)([^?#]*)(\?[^#]*)?/);
+    const host = m[1].toLowerCase().replace(/^www\./, '');
+    const path = m[2].replace(/\/+$/, '');
+    const params = (m[3] || '').slice(1).split('&').filter((p) => p && !/^utm_/i.test(p)).sort().join('&');
+    return host + path + (params ? '?' + params : '');
+  }
+
+  const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+  /** API replies to rows: rank (position in the results), title, link, snippet, query. Duplicate links are dropped and noted. */
+  function collect(responses, query, country, now = new Date(), cfg = CFG) {
+    const collected = new Date(now).toISOString().slice(0, 10);
+    const seen = new Map();
+    const rows = [];
+    const duplicates = [];
+    for (const res of responses || []) {
+      const start = Number(res && res.queries && res.queries.request && res.queries.request[0] && res.queries.request[0].startIndex) || 1;
+      ((res && res.items) || []).forEach((it, i) => {
+        const rank = start + i;
+        const link = tidy(it.link);
+        const key = link && linkKey(link);
+        if (key && seen.has(key)) {
+          const first = seen.get(key);
+          duplicates.push({ rank, of: first.rank, link, firstLink: first.link });
+          return;
+        }
+        const row = { query, country, rank, title: tidy(it.title), link, snippet: tidy(it.snippet), collected };
+        if (key) seen.set(key, row);
+        rows.push(row);
+      });
+    }
+    return { rows, duplicates };
+  }
+
+  // A cell that starts like a formula is stored as text, so the sheet never runs it.
+  const safe = (v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v);
+
+  function toTable(rows, cfg = CFG) {
+    const cols = cfg.sheet.columns;
+    return { columns: cols.map((c) => c.name), values: rows.map((r) => cols.map((c) => String(safe(r[c.key] ?? '')))) };
+  }
+  function toRecords(rows, cfg = CFG) {
+    return rows.map((r) => Object.fromEntries(cfg.sheet.columns.map((c) => [c.name, safe(r[c.key] ?? '')])));
+  }
+  function toCSV(columns, values) {
+    const esc = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+    return [columns, ...values].map((r) => r.map((v) => esc(String(v))).join(',')).join('\n');
+  }
+  const toJSON = (rows) => JSON.stringify(rows, null, 2);
+
+  /** The whole run in the sample: check, plan, search the made-up data, collect. */
+  function run(input, usedToday, now = new Date(), cfg = CFG) {
+    const v = validate(input, cfg);
+    if (!v.ok) return { ok: false, stage: 'input', errors: v.errors, notes: v.notes };
+    const plan = planCalls(v.count, usedToday, cfg);
+    if (!plan.ok) return { ok: false, stage: 'quota', error: plan.error, plan, notes: v.notes };
+    const responses = plan.calls.map((c) => sampleSearch(v.query, v.country, c.start, c.num, cfg));
+    const { rows, duplicates } = collect(responses, v.query, v.country, now, cfg);
+    return { ok: true, query: v.query, country: v.country, count: v.count, notes: v.notes, plan, rows, duplicates, usedAfter: usedToday + plan.calls.length };
+  }
+
+  window.Sample = { validate, planCalls, sampleSearch, linkKey, collect, toTable, toRecords, toCSV, toJSON, run };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Search results collected and exported · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  for (const e of document.querySelectorAll('[data-bind="perCall"]')) e.textContent = String(CFG.search.perCall);
+
+  const { minResults: lo, maxResults: hi, perCall } = CFG.search;
+  for (let n = lo; n <= hi; n += perCall) $('#count').append(h('option', { value: String(n), textContent: `${n} results` }));
+  $('#count').value = String(Math.min(hi, 3 * perCall));
+  $('#country').append(...CFG.countries.map((c) => h('option', { value: c.code, textContent: c.name })));
+
+  let used = CFG.quota.usedToday;
+  const showUsed = () => { $('#used').textContent = `${used} of ${CFG.quota.perDay}`; };
+  showUsed();
+
+  const ex = CFG.sampleData.examples;
+  for (const [key, e] of Object.entries(ex)) {
+    const b = h('button', { type: 'button', dataset: { example: key }, textContent: e.label, onclick: () => {
+      $('#query').value = e.query;
+      $('#count').value = String(e.count);
+      $('#country').value = e.country;
+      go();
+    } });
+    if (key === 'demo') b.setAttribute('data-demo', '');
+    $('#examples').append(b);
+  }
+
+  function fieldError(name, msg) {
+    const p = $('#err-' + name);
+    p.textContent = msg || '';
+    p.hidden = !msg;
+    $('#' + name).setAttribute('aria-invalid', msg ? 'true' : 'false');
+  }
+  function showError(msg) {
+    $('#error').textContent = msg || '';
+    $('#error').hidden = !msg;
+  }
+
+  let format = 'csv';
+  let last = null;
+  let showAll = false;
+
+  function renderExport() {
+    if (!last) return;
+    const t = S.toTable(last.rows);
+    $('#export').textContent = format === 'csv' ? S.toCSV(t.columns, t.values) : S.toJSON(last.rows);
+    $('#fmt-csv').setAttribute('aria-pressed', String(format === 'csv'));
+    $('#fmt-json').setAttribute('aria-pressed', String(format === 'json'));
+  }
+
+  function renderResults() {
+    const rows = showAll ? last.rows : last.rows.slice(0, 10);
+    $('#results').replaceChildren(...rows.map((r) => h('li', {},
+      h('span', { className: 'rank', textContent: String(r.rank) }),
+      h('div', {},
+        h('span', { className: 'title', textContent: r.title }),
+        h('span', { className: 'link', textContent: r.link }),
+        h('span', { className: 'snippet', textContent: r.snippet })))));
+    const more = last.rows.length > 10;
+    $('#more').hidden = !more;
+    $('#more').textContent = showAll ? 'Show the first 10 only' : `Show all ${last.rows.length}`;
+  }
+
+  function go() {
+    for (const k of ['query', 'count', 'country']) fieldError(k, '');
+    showError('');
+    const r = S.run({ query: $('#query').value, count: $('#count').value, country: $('#country').value }, used, new Date());
+    if (!r.ok) {
+      $('#result').hidden = true;
+      if (r.stage === 'input') {
+        for (const [k, m] of Object.entries(r.errors)) fieldError(k, m);
+        $('#' + Object.keys(r.errors)[0]).focus();
+      } else showError(r.error);
+      return;
+    }
+    const before = used;
+    used = r.usedAfter;
+    showUsed();
+    last = r;
+    showAll = false;
+
+    const country = CFG.countries.find((c) => c.code === r.country).name;
+    const n = r.plan.calls.length;
+    const pct = (x) => (100 * x / CFG.quota.perDay).toFixed(2) + '%';
+    const barBefore = h('span', { className: 'before' }); barBefore.style.width = pct(before);
+    const barNow = h('span', { className: 'now' }); barNow.style.width = pct(n);
+    $('#plan').replaceChildren(
+      h('p', { textContent: `${r.count} results from ${country} take ${plural(n, 'call')} to ${CFG.search.api}, ${CFG.search.perCall} results per call:` }),
+      h('ul', { className: 'calls' }, ...r.plan.calls.map((c) => h('li', { textContent: `Call ${c.n}: results ${c.start} to ${c.start + c.num - 1}` }))),
+      h('div', { className: 'bar', role: 'img', ariaLabel: `${used} of ${CFG.quota.perDay} calls used today` }, barBefore, barNow),
+      h('ul', { className: 'legend' },
+        h('li', {}, h('i', { style: 'background:#9aa4ae' }), `${before} used before`),
+        h('li', {}, h('i', { style: 'background:var(--accent)' }), `${n} this run`),
+        h('li', {}, `${CFG.quota.perDay - used} of ${CFG.quota.perDay} left today, resets at ${CFG.quota.resets}`)));
+
+    $('#res-summary').textContent = `${plural(r.rows.length + r.duplicates.length, 'result')} collected for "${r.query}". ${plural(r.duplicates.length, 'duplicate link')} removed, ${plural(r.rows.length, 'row')} to export. Rank is the position in the search results.`;
+    $('#dupes').replaceChildren(...r.duplicates.map((d) => h('li', { textContent: `Rank ${d.rank}: same page as rank ${d.of}${d.link === d.firstLink ? '' : ` (written as ${d.link})`}` })));
+    $('#dupes-box').hidden = r.duplicates.length === 0;
+    $('#notes').replaceChildren(...r.notes.map((t) => h('li', { textContent: t })));
+    $('#notes').hidden = r.notes.length === 0;
+    renderResults();
+
+    const seg = h('div', { className: 'seg', role: 'group', ariaLabel: 'Export format' },
+      h('button', { type: 'button', id: 'fmt-csv', textContent: 'CSV', onclick: () => { format = 'csv'; renderExport(); } }),
+      h('button', { type: 'button', id: 'fmt-json', textContent: 'JSON', onclick: () => { format = 'json'; renderExport(); } }));
+    $('#rows-out').replaceChildren(
+      h('span', { className: 'tag', textContent: `${plural(r.rows.length, 'row')} that would be added to ${CFG.sheet.system} · ${CFG.sheet.file} › ${CFG.sheet.tab}` }),
+      seg, h('pre', { id: 'export', tabIndex: 0 }));
+    renderExport();
+    $('#result').hidden = false;
+    $('#plan-h').scrollIntoView({ block: 'start' });
+  }
+
+  $('#more').addEventListener('click', () => { showAll = !showAll; renderResults(); });
+  $('#form').addEventListener('submit', (e) => { e.preventDefault(); go(); });
+})();
+</script>
+</body>
+</html>
