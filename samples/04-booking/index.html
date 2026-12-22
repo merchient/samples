@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Juniper Physio & Massage", address: "Suite 4, 88 Orchard Row" },
+  colors: { accent: "#b45309" },
+  tools: ["n8n", "Google Calendar", "Twilio"],
+  services: [
+    { id: "assessment", name: "Initial assessment", minutes: 60 },
+    { id: "followup", name: "Follow-up session", minutes: 30 }
+  ],
+  hours: { mon: ["09:00", "17:00"], tue: ["09:00", "17:00"], wed: ["09:00", "17:00"], thu: ["09:00", "17:00"], fri: ["09:00", "17:00"], sat: ["09:00", "13:00"], sun: null },
+  slotStepMinutes: 30,
+  minNoticeHours: 2,
+  daysShown: 6,
+  messages: {
+    confirm: "Hi {name}, you're booked: {service} at {business}, {when}. Reply C to cancel or change.",
+    reminders: [
+      { id: "24h", hoursBefore: 24, label: "24 hours before", text: "Reminder: your {service} at {business} is tomorrow at {time}. Reply C to cancel or change." },
+      { id: "2h", hoursBefore: 2, label: "2 hours before", text: "See you at {time} today, {name}. {business}, {address}." }
+    ]
+  },
+  sampleData: {
+    // Bookings already in the calendar, by days from today (1 = tomorrow).
+    taken: [
+      { day: 1, time: "09:00", minutes: 60 },
+      { day: 1, time: "10:30", minutes: 30 },
+      { day: 1, time: "14:00", minutes: 60 },
+      { day: 2, time: "11:00", minutes: 60 },
+      { day: 2, time: "15:30", minutes: 30 },
+      { day: 3, time: "09:00", minutes: 60 }
+    ]
+  }
+};
+</script>
+<title>Booking and reminders · Working sample</title>
+<style>
+:root { --accent: #b45309; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+h3 { margin: 16px 0 8px; font-size: 15px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 820px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; margin-top: 12px; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox p, .note p { margin: 0; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; margin-top: 12px; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.days { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+.days button { flex: 0 0 auto; min-width: 64px; padding: 6px 10px; text-align: center; line-height: 1.25; }
+.days button small { display: block; font-size: 12px; color: var(--muted); }
+.days button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); font-weight: 600; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.slots button { padding: 8px 6px; font-variant-numeric: tabular-nums; }
+.slots button.taken { color: #98a2ad; background: #f2f4f6; text-decoration: line-through; border-style: dashed; }
+.slots button.mine { color: var(--accent); border: 1px solid var(--accent); background: #fff; text-decoration: none; }
+.slots button.mine::after { content: " ✓"; }
+.slots button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.offers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.offers button { font-size: 14px; padding: 6px 10px; border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Booking and reminders</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Pick a time. Taken times can't be double booked. You'll see the next open times instead. After booking, the confirmation and each reminder are shown with the time they would go out.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="book-h">
+      <h2 id="book-h">Book a visit</h2>
+      <div class="field">
+        <label for="service">Service</label>
+        <select id="service"></select>
+      </div>
+      <div class="days" id="days" role="group" aria-label="Day"></div>
+      <div class="slots" id="slots" role="group" aria-label="Time"></div>
+      <div class="field">
+        <label for="name">Your name</label>
+        <input id="name" autocomplete="off" aria-describedby="err-name">
+        <p id="err-name" class="field-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="contact">Mobile number or email, for reminders</label>
+        <input id="contact" autocomplete="off" aria-describedby="err-contact">
+        <p id="err-contact" class="field-error" hidden></p>
+      </div>
+      <button type="button" id="book" class="primary">Book this time</button>
+      <div id="error" class="error" role="alert" hidden><p id="error-text" style="margin:0"></p><div id="next-open" class="offers"></div></div>
+    </section>
+
+    <section class="card" aria-labelledby="msg-h">
+      <h2 id="msg-h">Confirmation and reminders</h2>
+      <p id="msg-empty" class="muted">Book a time to see what would be sent, and when.</p>
+      <div id="confirm" class="outbox" hidden></div>
+      <div id="reminders"></div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own calendar and phone number.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Times are wall-clock strings "YYYY-MM-DDTHH:MM" in the business's own time zone.
+  const toMin = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0) / 60000;
+  const fromMin = (m) => new Date(m * 60000).toISOString().slice(0, 16);
+  const dateOf = (s) => s.slice(0, 10);
+  const addDays = (date, n) => fromMin(toMin(date + 'T00:00') + n * 1440).slice(0, 10);
+  const weekday = (date) => new Date(toMin(date + 'T00:00') * 60000).getUTCDay();
+  const hhmm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const VALID = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+  function fmtTime(s) {
+    let h = +s.slice(11, 13);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${s.slice(14, 16)} ${ap}`;
+  }
+  function fmtDay(s) {
+    const d = new Date(toMin(dateOf(s) + 'T00:00') * 60000);
+    return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  }
+  const fmtWhen = (s) => `${fmtDay(s)}, ${fmtTime(s)}`;
+
+  const service = (id, cfg) => cfg.services.find((x) => x.id === id);
+  const overlaps = (aStart, aMin, b) => toMin(aStart) < toMin(b.start) + b.minutes && toMin(b.start) < toMin(aStart) + aMin;
+
+  /** Bookings already in the calendar, placed relative to "now". */
+  function sampleBookings(now, cfg = CFG) {
+    return cfg.sampleData.taken.map((t, i) => ({ id: 'existing-' + i, start: addDays(dateOf(now), t.day) + 'T' + t.time, minutes: t.minutes }));
+  }
+
+  /** Every start time on one day for a service; taken = overlaps a booking. Times inside the notice period are left out. */
+  function generateSlots(date, serviceId, bookings, now, cfg = CFG) {
+    const hours = cfg.hours[DAYS[weekday(date)]];
+    const svc = service(serviceId, cfg);
+    if (!hours || !svc) return [];
+    const earliest = toMin(now) + cfg.minNoticeHours * 60;
+    const out = [];
+    for (let t = hhmm(hours[0]); t + svc.minutes <= hhmm(hours[1]); t += cfg.slotStepMinutes) {
+      const start = `${date}T${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+      if (toMin(start) < earliest) continue;
+      out.push({ start, taken: bookings.some((b) => overlaps(start, svc.minutes, b)) });
+    }
+    return out;
+  }
+
+  /** The next open starts at or after a time, across days. */
+  function nextOpenSlots(from, serviceId, bookings, now, n = 3, cfg = CFG) {
+    const found = [];
+    for (let i = 0; i < 21 && found.length < n; i++) {
+      for (const s of generateSlots(addDays(dateOf(from), i), serviceId, bookings, now, cfg)) {
+        if (!s.taken && s.start >= from) found.push(s.start);
+        if (found.length === n) break;
+      }
+    }
+    return found;
+  }
+
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+
+  function readContact(raw) {
+    if (/@/.test(raw)) {
+      return raw.length <= 254 && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(raw) && /\.[^\s@.]{2,}$/.test(raw) ? { channel: 'email', to: raw.toLowerCase() } : null;
+    }
+    if (raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return { channel: 'sms', to: '+1' + d, display: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` };
+  }
+
+  const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+
+  /**
+   * Try to book. Returns { ok, booking, messages } or { ok: false, errors, taken?, nextOpen? }.
+   * input: { start, service, name, contact }
+   */
+  function book(input, bookings, now, cfg = CFG) {
+    const errors = {};
+    const svc = service(input.service, cfg);
+    const name = clean(input.name);
+    const contactRaw = clean(input.contact);
+    if (!name) errors.name = 'Enter your name.';
+    else if (name.length > 80) errors.name = `That name is too long (${name.length.toLocaleString('en-US')} characters). Keep it under 80.`;
+    let contact = null;
+    if (!contactRaw) errors.contact = 'Enter a phone number or email for the reminders.';
+    else if (!(contact = readContact(contactRaw))) errors.contact = "That isn't a phone number or email we can send to. Try (406) 555-0142 or name@example.com.";
+    if (!svc) errors.service = 'Choose a service.';
+
+    const start = String(input.start || '');
+    let taken = false;
+    let nextOpen;
+    if (!start) errors.start = 'Pick a time first.';
+    else if (!VALID.test(start)) errors.start = "That time can't be read. Pick one from the list.";
+    else if (svc) {
+      const offered = generateSlots(dateOf(start), svc.id, [], now, cfg).some((s) => s.start === start);
+      if (toMin(start) < toMin(now)) errors.start = 'That time has passed. Pick a later one.';
+      else if (!offered) errors.start = toMin(start) < toMin(now) + cfg.minNoticeHours * 60
+        ? `Bookings need ${cfg.minNoticeHours} hours' notice. Pick a later time.`
+        : "We're not open for a full visit then. Pick a time from the list.";
+      else if (bookings.some((b) => overlaps(start, svc.minutes, b))) {
+        taken = true;
+        nextOpen = nextOpenSlots(start, svc.id, bookings, now, 3, cfg);
+        errors.start = 'That time is taken.';
+      }
+    }
+    if (Object.keys(errors).length) return { ok: false, errors, taken, nextOpen };
+
+    const booking = { id: 'new-' + toMin(start), start, end: fromMin(toMin(start) + svc.minutes), minutes: svc.minutes, service: svc.name, name, channel: contact.channel, to: contact.to };
+    const vars = { name: name.split(/\s+/)[0], service: svc.name, business: cfg.business.name, address: cfg.business.address, when: fmtWhen(start), time: fmtTime(start) };
+    const messages = [{ id: 'confirm', label: 'Confirmation', sendAt: now, body: fill(cfg.messages.confirm, vars) }];
+    for (const r of cfg.messages.reminders) {
+      const sendAt = fromMin(toMin(start) - r.hoursBefore * 60);
+      messages.push(toMin(sendAt) < toMin(now)
+        ? { id: r.id, label: `Reminder ${r.label}`, sendAt, skipped: true, reason: `The booking is less than ${r.hoursBefore} hours away, so this reminder is skipped.` }
+        : { id: r.id, label: `Reminder ${r.label}`, sendAt, body: fill(r.text, vars) });
+    }
+    return { ok: true, booking, messages };
+  }
+
+  window.Sample = { sampleBookings, generateSlots, nextOpenSlots, book, fmtWhen, fmtDay, fmtTime, addDays, weekday, DAYS };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const pad = (n) => String(n).padStart(2, '0');
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Booking and reminders · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const d = new Date();
+  const now = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const bookings = S.sampleBookings(now); // in memory only, gone on reload
+  const mine = new Set();
+  let day = null;
+  let picked = null;
+
+  $('#service').replaceChildren(...CFG.services.map((s) => h('option', { value: s.id, textContent: `${s.name} (${s.minutes} min)` })));
+  const svc = () => $('#service').value;
+
+  // The next open days, starting today.
+  const days = [];
+  for (let i = 0; days.length < CFG.daysShown && i < 30; i++) {
+    const date = S.addDays(now.slice(0, 10), i);
+    if (CFG.hours[S.DAYS[S.weekday(date)]] && S.generateSlots(date, svc(), [], now).length) days.push(date);
+  }
+
+  function renderDays() {
+    $('#days').replaceChildren(...days.map((date) => {
+      const open = S.generateSlots(date, svc(), bookings, now).filter((s) => !s.taken).length;
+      const [wd, dn] = S.fmtDay(date + 'T00:00').split(' ');
+      return h('button', { type: 'button', dataset: { date }, ariaPressed: String(date === day), onclick: () => { day = date; renderDays(); renderSlots(); } },
+        `${wd} ${dn}`, h('small', { textContent: open ? `${open} open` : 'full' }));
+    }));
+  }
+
+  function renderSlots() {
+    const slots = S.generateSlots(day, svc(), bookings, now);
+    $('#slots').replaceChildren(...slots.map((s) => h('button', {
+      type: 'button',
+      className: (s.taken ? 'taken' : '') + (mine.has(s.start) ? ' mine' : ''),
+      dataset: { start: s.start },
+      ariaPressed: String(s.start === picked),
+      ariaLabel: S.fmtTime(s.start) + (mine.has(s.start) ? ', your booking' : s.taken ? ', taken' : ''),
+      textContent: S.fmtTime(s.start),
+      onclick: () => choose(s.start),
+    })));
+    if (!slots.length) $('#slots').append(h('p', { className: 'muted', textContent: 'No times left this day.' }));
+  }
+
+  function showError(text, offers = []) {
+    $('#error-text').textContent = text;
+    $('#next-open').replaceChildren(...offers.map((start) => h('button', { type: 'button', textContent: S.fmtWhen(start), onclick: () => { day = start.slice(0, 10); choose(start); renderDays(); } })));
+    $('#error').hidden = !text;
+  }
+
+  function fieldErrors(errors) {
+    for (const f of ['name', 'contact']) {
+      $('#' + f).setAttribute('aria-invalid', errors[f] ? 'true' : 'false');
+      $('#err-' + f).textContent = errors[f] || '';
+      $('#err-' + f).hidden = !errors[f];
+    }
+  }
+
+  function choose(start) {
+    const svcMin = CFG.services.find((x) => x.id === svc()).minutes;
+    const clash = bookings.some((b) => new Date(b.start + 'Z') < new Date(start + 'Z').getTime() + svcMin * 60000 && new Date(start + 'Z') < new Date(b.start + 'Z').getTime() + b.minutes * 60000);
+    if (clash) {
+      picked = null;
+      renderSlots();
+      showError(`${S.fmtWhen(start)} is taken. Next open times:`, S.nextOpenSlots(start, svc(), bookings, now));
+      return;
+    }
+    picked = start;
+    showError('');
+    renderSlots();
+  }
+
+  $('#service').addEventListener('change', () => { picked = null; showError(''); renderDays(); renderSlots(); });
+
+  $('#book').addEventListener('click', () => {
+    const r = S.book({ start: picked, service: svc(), name: $('#name').value, contact: $('#contact').value }, bookings, now);
+    fieldErrors(r.errors || {});
+    if (!r.ok) {
+      showError(r.errors.start || 'Fix the details marked above. Nothing was booked.', r.nextOpen || []);
+      return;
+    }
+    showError('');
+    bookings.push(r.booking);
+    mine.add(r.booking.start);
+    picked = null;
+    renderDays();
+    renderSlots();
+
+    const to = r.booking.channel === 'sms' ? 'text' : 'email';
+    const [confirm, ...rest] = r.messages;
+    $('#confirm').replaceChildren(
+      h('span', { className: 'tag', textContent: `Confirmation ${to} that would be sent now (${S.fmtWhen(confirm.sendAt)})` }),
+      h('p', { textContent: confirm.body }));
+    $('#confirm').hidden = false;
+    $('#reminders').replaceChildren(...rest.map((m) => (m.skipped
+      ? h('div', { className: 'note' }, h('span', { className: 'tag', textContent: `${m.label}: skipped` }), h('p', { textContent: m.reason }))
+      : h('div', { className: 'outbox' },
+        h('span', { className: 'tag', textContent: `${m.label}: ${to} that would be sent ${S.fmtWhen(m.sendAt)}` }),
+        h('p', { textContent: m.body })))));
+    $('#msg-empty').hidden = true;
+    if (window.innerWidth < 820) $('#msg-h').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  day = days.find((date) => S.generateSlots(date, svc(), bookings, now).some((s) => !s.taken)) || days[0];
+  renderDays();
+  renderSlots();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Cobalt Trail Outfitters" },
+  colors: { accent: "#0e7490" },
+  tools: ["n8n", "Apify", "Google Sheets", "Slack"],
+  pipeline: { runTime: "6:00 AM", maxJumpFactor: 5 },        // a price over 5x (or under 1/5) the usual is rejected as a scrape error
+  summary: { via: "Slack", to: "#pricing", time: "8:00 AM" },
+  sampleData: {
+    seed: 7,
+    days: 7,
+    changeRate: 0.07,
+    stockRate: 0.03,
+    // Made-up competitor stores and products. Prices are invented.
+    stores: ["Summit Supply Depot", "Ridgeway Gear Co.", "Northfork Outdoor"],
+    products: [
+      { sku: "TH-2P", name: "Trailhead 2P Tent", category: "Shelter", base: 249.99 },
+      { sku: "TH-4P", name: "Trailhead 4P Family Tent", category: "Shelter", base: 389.99 },
+      { sku: "GR-30", name: "Granite 30L Daypack", category: "Packs", base: 119.99 },
+      { sku: "GR-55", name: "Granite 55L Backpack", category: "Packs", base: 229.99 },
+      { sku: "EM-DJ", name: "Ember Down Jacket", category: "Clothing", base: 189.99 },
+      { sku: "KS-RS", name: "Kestrel Rain Shell", category: "Clothing", base: 149.99 },
+      { sku: "SW-TP", name: "Switchback Trekking Poles", category: "Accessories", base: 89.99 },
+      { sku: "LM-400", name: "Lumen 400 Headlamp", category: "Accessories", base: 44.99 },
+      { sku: "CD-CS", name: "Cedar Camp Stove", category: "Cooking", base: 69.99 },
+      { sku: "BS-WF", name: "Basalt Water Filter", category: "Cooking", base: 39.99 },
+      { sku: "TL-HB", name: "Talus Hiking Boots", category: "Footwear", base: 174.99 },
+      { sku: "DR-SP", name: "Drift Sleeping Pad", category: "Sleep", base: 99.99 },
+      { sku: "PN-CC", name: "Pinyon Camp Chair", category: "Accessories", base: 59.99 }
+    ],
+    // A product-store pair that only appears from N days ago (0 = today).
+    newListings: [ { sku: "PN-CC", store: 1, daysAgo: 0 }, { sku: "PN-CC", store: 2, daysAgo: 3 } ],
+    // Scrape errors planted in the data, to show the pipeline's checks.
+    badRows: [
+      { daysAgo: 2, store: 0, sku: "GR-55", price: "" },
+      { daysAgo: 1, store: 1, sku: "SW-TP", price: "N/A" },
+      { daysAgo: 3, store: 2, sku: "LM-400", price: "$-12.00" },
+      { daysAgo: 1, store: 2, sku: "GR-30", price: "$11,999.00" },
+      { daysAgo: 0, store: 0, sku: "TH-2P", duplicate: true }
+    ]
+  }
+};
+</script>
+<title>Data pipeline dashboard · Working sample</title>
+<style>
+:root { --accent: #0e7490; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --up: #b42318; --down: #067647; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 64ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+.grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+input, select { font: inherit; padding: 8px 10px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 12px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+.linkish { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; font-size: 14px; }
+.muted { color: var(--muted); font-size: 14px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.run { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; }
+.run strong { font-weight: 600; }
+ul.rejected { margin: 10px 0 0; padding-left: 20px; font-size: 14px; color: var(--bad); }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.tile .n { display: block; font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 13px; color: var(--muted); }
+.filters { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); margin-bottom: 12px; }
+@media (min-width: 700px) { .filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto auto; align-items: center; } }
+.filters label.check { display: flex; gap: 6px; align-items: center; font-size: 14px; white-space: nowrap; }
+.filters input[type="search"] { width: 100%; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: middle; padding: 8px 8px 8px 0; border-top: 1px solid var(--line); }
+thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); border-top: 0; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td .sub { display: block; font-size: 12px; color: var(--muted); }
+.chg-up { color: var(--up); }
+.chg-down { color: var(--down); }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; margin-left: 4px; white-space: nowrap; }
+.pill.out { color: var(--bad); }
+.pill.new { color: var(--accent); }
+td.spark, th.spark { width: 92px; padding-right: 0; }
+@media (max-width: 440px) { td.spark, th.spark { display: none; } }
+svg.spark { display: block; }
+ul.log { list-style: none; padding: 0; margin: 0; font-size: 14px; max-height: 420px; overflow: auto; }
+ul.log li { padding: 6px 0; border-top: 1px solid var(--line); }
+ul.log time { color: var(--muted); font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Data pipeline dashboard</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Competitor prices are scraped every morning, checked, stored, and compared with the day before. Bad rows are set aside with a reason. Filter the table, read the change log, and see the summary the team would get.</p>
+
+  <div class="stack">
+    <section class="card" aria-label="Pipeline run">
+      <div class="run" id="run"></div>
+      <button type="button" class="linkish" id="rejected-toggle" aria-expanded="false" aria-controls="rejected">Show rejected rows</button>
+      <ul class="rejected" id="rejected" hidden></ul>
+    </section>
+
+    <div class="tiles">
+      <div class="tile" id="tile-tracked"><span class="n"></span><span class="l">Products tracked today</span></div>
+      <div class="tile" id="tile-changes"><span class="n"></span><span class="l">Price changes today</span></div>
+      <div class="tile" id="tile-out"><span class="n"></span><span class="l">Out of stock</span></div>
+      <div class="tile" id="tile-rejected"><span class="n"></span><span class="l">Rows rejected, last 7 days</span></div>
+    </div>
+
+    <section class="card" aria-labelledby="t-h">
+      <h2 id="t-h">Today's prices</h2>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Search products" aria-label="Search products" autocomplete="off">
+        <select id="store" aria-label="Store"></select>
+        <select id="category" aria-label="Category"></select>
+        <label class="check"><input type="checkbox" id="changed"> Changed today</label>
+        <button type="button" id="clear">Clear</button>
+      </div>
+      <table id="table">
+        <thead><tr><th>Product</th><th class="num">Price</th><th class="num">Change</th><th class="spark">7 days</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <div class="grid2">
+      <section class="card" aria-labelledby="log-h">
+        <h2 id="log-h">Change log</h2>
+        <ul class="log" id="log"></ul>
+      </section>
+      <section class="card" aria-labelledby="sum-h">
+        <h2 id="sum-h">Daily summary</h2>
+        <div id="summary" class="outbox"></div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run this every morning on the sites and products you choose.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const addDays = (date, n) => new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + n)).toISOString().slice(0, 10);
+  const fmtDay = (date) => { const d = new Date(date + 'T00:00:00Z'); return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1) + '%';
+
+  // Small seeded random generator, so the made-up data is the same on every load.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const to99 = (x) => Math.max(0.99, Math.round(x) - 0.01);
+
+  /** Made-up scraped rows for the last N days up to `end`, with the planted scrape errors. */
+  function generateRows(cfg, end) {
+    const sd = cfg.sampleData;
+    const rnd = rng(sd.seed);
+    const rows = [];
+    const state = {};
+    for (let di = 0; di < sd.days; di++) {
+      const daysAgo = sd.days - 1 - di;
+      const date = addDays(end, -daysAgo);
+      sd.stores.forEach((store, si) => {
+        for (const p of sd.products) {
+          const key = si + '|' + p.sku;
+          const nl = sd.newListings.find((n) => n.sku === p.sku && n.store === si);
+          if (!state[key]) state[key] = { price: to99(p.base * (0.92 + rnd() * 0.16)), inStock: true };
+          const st = state[key];
+          if (di > 0) {
+            if (rnd() < sd.changeRate) st.price = to99(st.price * (1 + (rnd() < 0.55 ? -1 : 1) * (0.04 + rnd() * 0.14)));
+            if (rnd() < sd.stockRate) st.inStock = !st.inStock;
+          }
+          if (nl && daysAgo > nl.daysAgo) continue;
+          const bad = sd.badRows.find((b) => b.daysAgo === daysAgo && b.store === si && b.sku === p.sku);
+          const row = { date, store, sku: p.sku, name: p.name, category: p.category, price: money(Math.round(st.price * 100)), inStock: st.inStock };
+          if (bad && !bad.duplicate) row.price = bad.price;
+          rows.push(row);
+          if (bad && bad.duplicate) rows.push({ ...row });
+        }
+      });
+    }
+    return rows;
+  }
+
+  /** The pipeline's checks. Every row is kept or rejected with a reason. */
+  function cleanRows(raw, cfg = CFG) {
+    const parse = (s) => {
+      const t = String(s ?? '').replace(/[$,\s]/g, '');
+      return /^-?\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : null;
+    };
+    const byKey = {};
+    for (const r of raw) {
+      const c = parse(r.price);
+      if (c > 0) (byKey[r.store + '|' + r.sku] ||= []).push(c);
+    }
+    const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+    const f = cfg.pipeline.maxJumpFactor;
+    const seen = new Set();
+    const good = [];
+    const rejected = [];
+    for (const r of raw) {
+      const id = r.date + '|' + r.store + '|' + r.sku;
+      const text = String(r.price ?? '').trim();
+      const c = parse(text);
+      let reason = null;
+      if (seen.has(id)) reason = 'Duplicate row (same store, product and day)';
+      else if (!text) reason = 'No price on the page';
+      else if (c == null) reason = `Not a price: "${text.slice(0, 20)}"`;
+      else if (c <= 0) reason = `Price below zero or zero (${text})`;
+      else {
+        const m = median(byKey[r.store + '|' + r.sku]);
+        if (c > m * f || c < m / f) reason = `Price jump: ${text} against a usual ${money(m)}`;
+      }
+      seen.add(id);
+      if (reason) rejected.push({ row: r, reason });
+      else good.push({ date: r.date, store: r.store, sku: r.sku, name: r.name, category: r.category, cents: c, inStock: r.inStock !== false && r.inStock !== 'false' });
+    }
+    return { good, rejected };
+  }
+
+  function groups(good) {
+    const g = {};
+    for (const r of good) (g[r.store + '|' + r.sku] ||= []).push(r);
+    for (const k in g) g[k].sort((a, b) => (a.date < b.date ? -1 : 1));
+    return g;
+  }
+
+  /** One row per product per store seen on `end`, with the change from its last good day. */
+  function buildLatest(good, end, days = 7) {
+    const dates = Array.from({ length: days }, (_, i) => addDays(end, i - days + 1));
+    const out = [];
+    for (const rows of Object.values(groups(good))) {
+      const today = rows.find((r) => r.date === end);
+      if (!today) continue;
+      const prev = rows.filter((r) => r.date < end).pop();
+      const changeCents = prev ? today.cents - prev.cents : null;
+      out.push({
+        ...today,
+        prevCents: prev ? prev.cents : null,
+        changeCents,
+        changePct: prev ? (changeCents / prev.cents) * 100 : null,
+        isNew: !prev,
+        wentOut: prev ? prev.inStock && !today.inStock : false,
+        history: dates.map((d) => (rows.find((r) => r.date === d) || {}).cents ?? null),
+      });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name) || a.store.localeCompare(b.store));
+  }
+
+  /** Every price move, stock change and new listing, newest first. */
+  function changeLog(good) {
+    const first = good.reduce((a, r) => (r.date < a ? r.date : a), '9999');
+    const log = [];
+    for (const rows of Object.values(groups(good))) {
+      const base = { store: rows[0].store, sku: rows[0].sku, name: rows[0].name };
+      if (rows[0].date > first) log.push({ ...base, kind: 'new', date: rows[0].date, toCents: rows[0].cents });
+      for (let i = 1; i < rows.length; i++) {
+        const a = rows[i - 1], b = rows[i];
+        if (a.cents !== b.cents) log.push({ ...base, kind: 'price', date: b.date, fromCents: a.cents, toCents: b.cents, pct: ((b.cents - a.cents) / a.cents) * 100 });
+        if (a.inStock && !b.inStock) log.push({ ...base, kind: 'out', date: b.date });
+        if (!a.inStock && b.inStock) log.push({ ...base, kind: 'back', date: b.date });
+      }
+    }
+    return log.sort((a, b) => (a.date === b.date ? a.name.localeCompare(b.name) : a.date < b.date ? 1 : -1));
+  }
+
+  /** Plain substring filters, so any typed text is safe. */
+  function filterRows(latest, f = {}) {
+    const q = String(f.q || '').trim().toLowerCase();
+    return latest.filter((x) =>
+      (!f.store || x.store === f.store) &&
+      (!f.category || x.category === f.category) &&
+      (!f.onlyChanged || x.changeCents) &&
+      (!q || (x.name + ' ' + x.sku).toLowerCase().includes(q)));
+  }
+
+  function dailySummary(latest, log, rejected, end, cfg = CFG, rejectedWhen = `in the last ${cfg.sampleData.days} days`) {
+    const moves = latest.filter((x) => x.changeCents);
+    const down = moves.filter((x) => x.changeCents < 0);
+    const up = moves.filter((x) => x.changeCents > 0);
+    const out = latest.filter((x) => !x.inStock);
+    const fresh = latest.filter((x) => x.isNew);
+    const stores = new Set(latest.map((x) => x.store)).size;
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const line = (x) => `${x.name} at ${x.store}, ${money(x.prevCents)} → ${money(x.cents)} (${pct(x.changePct)})`;
+    const lines = [`Daily price summary for ${cfg.business.name}, ${fmtDay(end)}`];
+    lines.push(`• ${plural(latest.length, 'product')} tracked across ${plural(stores, 'store')}`);
+    lines.push(`• ${plural(moves.length, 'price change')} today (${down.length} down, ${up.length} up)`);
+    if (down.length) lines.push(`• Biggest drop: ${line(down.reduce((a, x) => (x.changePct < a.changePct ? x : a)))}`);
+    if (up.length) lines.push(`• Biggest rise: ${line(up.reduce((a, x) => (x.changePct > a.changePct ? x : a)))}`);
+    if (out.length) lines.push(`• Out of stock: ${out.map((x) => `${x.name} at ${x.store}`).join('; ')}`);
+    if (fresh.length) lines.push(`• New today: ${fresh.map((x) => `${x.name} at ${x.store}`).join('; ')}`);
+    lines.push(`• ${plural(rejected.length, 'row')} rejected by the checks ${rejectedWhen}`);
+    return { text: lines.join('\n') };
+  }
+
+  /** Everything the dashboard shows, for one day (default today). */
+  function view(cfg = CFG, end = new Date().toLocaleDateString('sv-SE')) {
+    const raw = generateRows(cfg, end);
+    const { good, rejected } = cleanRows(raw, cfg);
+    const latest = buildLatest(good, end, cfg.sampleData.days);
+    const log = changeLog(good);
+    return { end, raw, good, rejected, latest, log, summary: dailySummary(latest, log, rejected, end, cfg) };
+  }
+
+  window.Sample = { generateRows, cleanRows, buildLatest, changeLog, filterRows, dailySummary, view, money, pct, fmtDay };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Data pipeline dashboard · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const v = S.view(CFG);
+
+  $('#run').replaceChildren(
+    h('strong', { textContent: `Last run: ${S.fmtDay(v.end)}, ${CFG.pipeline.runTime}` }),
+    h('span', { textContent: `${v.raw.length} rows scraped over ${CFG.sampleData.days} days` }),
+    h('span', { textContent: `${v.good.length} kept` }),
+    h('span', { textContent: `${v.rejected.length} rejected` }));
+  $('#rejected').replaceChildren(...v.rejected.map((r) => h('li', { textContent: `${S.fmtDay(r.row.date)} · ${r.row.store} · ${r.row.name}: ${r.reason}` })));
+  $('#rejected-toggle').addEventListener('click', () => {
+    const open = $('#rejected').hidden;
+    $('#rejected').hidden = !open;
+    $('#rejected-toggle').setAttribute('aria-expanded', String(open));
+    $('#rejected-toggle').textContent = open ? 'Hide rejected rows' : 'Show rejected rows';
+  });
+
+  const tile = (id, n) => { $(id + ' .n').textContent = String(n); };
+  tile('#tile-tracked', v.latest.length);
+  tile('#tile-changes', v.latest.filter((x) => x.changeCents).length);
+  tile('#tile-out', v.latest.filter((x) => !x.inStock).length);
+  tile('#tile-rejected', v.rejected.length);
+
+  const opts = (sel, all, items) => sel.replaceChildren(h('option', { value: '', textContent: all }), ...items.map((t) => h('option', { value: t, textContent: t })));
+  opts($('#store'), 'All stores', CFG.sampleData.stores);
+  opts($('#category'), 'All categories', [...new Set(CFG.sampleData.products.map((p) => p.category))].sort());
+
+  function spark(hist) {
+    const pts = hist.map((c, i) => [i, c]).filter(([, c]) => c != null);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'spark');
+    svg.setAttribute('width', '84');
+    svg.setAttribute('height', '24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (pts.length < 2) return svg;
+    const ys = pts.map(([, c]) => c);
+    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const X = (i) => 3 + (i / (hist.length - 1)) * 78;
+    const Y = (c) => (hi === lo ? 12 : 21 - ((c - lo) / (hi - lo)) * 18);
+    const line = document.createElementNS(svg.namespaceURI, 'polyline');
+    line.setAttribute('points', pts.map(([i, c]) => `${X(i).toFixed(1)},${Y(c).toFixed(1)}`).join(' '));
+    line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', 'var(--accent)');
+    line.setAttribute('stroke-width', '1.5');
+    const [li, lc] = pts[pts.length - 1];
+    const dot = document.createElementNS(svg.namespaceURI, 'circle');
+    dot.setAttribute('cx', X(li).toFixed(1));
+    dot.setAttribute('cy', Y(lc).toFixed(1));
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', 'var(--accent)');
+    svg.append(line, dot);
+    return svg;
+  }
+
+  function renderTable() {
+    const rows = S.filterRows(v.latest, { q: $('#q').value, store: $('#store').value, category: $('#category').value, onlyChanged: $('#changed').checked });
+    const body = $('#table tbody');
+    if (!rows.length) {
+      body.replaceChildren(h('tr', {}, h('td', { colSpan: 4, className: 'muted', textContent: 'No products match these filters. Clear them to see everything.' })));
+      return;
+    }
+    body.replaceChildren(...rows.map((x) => {
+      const chg = x.isNew ? h('span', { className: 'pill new', textContent: 'new' })
+        : x.changeCents ? h('span', { className: x.changeCents < 0 ? 'chg-down' : 'chg-up', textContent: `${x.changeCents < 0 ? '▼' : '▲'} ${S.pct(x.changePct)}` })
+          : h('span', { className: 'muted', textContent: '–' });
+      return h('tr', { dataset: { store: x.store, name: x.name } },
+        h('td', {}, x.name, x.inStock ? null : h('span', { className: 'pill out', textContent: 'out of stock' }), h('span', { className: 'sub', textContent: x.store })),
+        h('td', { className: 'num', textContent: S.money(x.cents) }),
+        h('td', { className: 'num' }, chg),
+        h('td', { className: 'spark' }, spark(x.history)));
+    }));
+  }
+
+  for (const id of ['#q', '#store', '#category', '#changed']) $(id).addEventListener('input', renderTable);
+  $('#clear').addEventListener('click', () => { $('#q').value = ''; $('#store').value = ''; $('#category').value = ''; $('#changed').checked = false; renderTable(); });
+
+  const words = { price: (e) => `${S.money(e.fromCents)} → ${S.money(e.toCents)} (${S.pct(e.pct)})`, out: () => 'went out of stock', back: () => 'back in stock', new: (e) => `new listing at ${S.money(e.toCents)}` };
+  $('#log').replaceChildren(...v.log.slice(0, 40).map((e) => h('li', {},
+    h('time', { dateTime: e.date, textContent: S.fmtDay(e.date) }), `${e.name} at ${e.store}: ${words[e.kind](e)}`)));
+
+  $('#summary').replaceChildren(
+    h('span', { className: 'tag', textContent: `${CFG.summary.via} message that would be posted to ${CFG.summary.to} at ${CFG.summary.time}` }),
+    h('pre', { textContent: v.summary.text }));
+
+  renderTable();
+})();
+</script>
+</body>
+</html>

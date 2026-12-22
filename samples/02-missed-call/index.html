@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: {
+    name: "Bramble & Birch Plumbing",
+    phone: "(406) 555-0100",
+    owner: { name: "Dana", phone: "(406) 555-0101" }
+  },
+  colors: { accent: "#0f766e" },
+  tools: ["Twilio", "n8n", "Google Sheets"],
+  textBackDelaySeconds: 20,      // capped at 60: the text always goes out within a minute
+  quietWindowMinutes: 1440,      // no second text to the same number inside this window
+  playbackMs: 450,               // on-screen speed of the timeline
+  messages: {
+    textBack: "Hi, this is {business}. Sorry we missed your call! How can we help? Reply here and we'll get back to you. Reply STOP to opt out.",
+    ownerAlert: "Missed call from {caller} at {time}. {outcome}"
+  },
+  sampleData: {
+    callers: { new: "(406) 555-0142", optedout: "(406) 555-0177" },
+    optOutList: [
+      { phone: "(406) 555-0177", since: "12 Dec", note: "replied STOP" },
+      { phone: "(406) 555-0163", since: "3 Nov", note: "asked by phone" }
+    ]
+  }
+};
+</script>
+<title>Missed call, text back · Working sample</title>
+<style>
+:root { --accent: #0f766e; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; margin-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 12px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; background: #fff; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox p { margin: 0; white-space: pre-wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+/* phone */
+.phone { margin: 16px auto 0; max-width: 300px; border: 8px solid #22272c; border-radius: 28px; background: #fbfbfc; min-height: 340px; padding: 14px 12px; display: flex; flex-direction: column; }
+.phone .bar { text-align: center; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.phone .status { text-align: center; padding: 18px 0; }
+.phone .status strong { display: block; font-size: 18px; }
+.phone .bubble { background: #e9ecef; border-radius: 14px 14px 14px 4px; padding: 8px 12px; }
+.phone .outbox { border-style: dashed; }
+
+/* timeline */
+ol.timeline { list-style: none; margin: 0; padding: 0; }
+ol.timeline li { position: relative; padding: 0 0 14px 22px; border-left: 2px solid var(--line); margin-left: 6px; animation: in .25s ease-out; }
+ol.timeline li:last-child { border-left-color: transparent; }
+ol.timeline li::before { content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+ol.timeline li[data-step="text-skipped"]::before { background: #98a2ad; }
+ol.timeline time { display: block; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+ol.timeline strong { display: block; }
+ol.timeline span { display: block; font-size: 14px; color: var(--muted); }
+@keyframes in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { ol.timeline li { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Missed call, text back</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">When nobody picks up, the caller gets a text within a minute, unless they opted out, and the owner gets an alert. Try a missed call below.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="sim-h">
+      <h2 id="sim-h">Simulate a missed call</h2>
+      <label for="caller">Caller's phone number</label>
+      <input id="caller" type="tel" inputmode="tel" autocomplete="off" placeholder="(406) 555-0142">
+      <div class="chips" aria-label="Example callers">
+        <button type="button" data-caller="new">New caller</button>
+        <button type="button" data-caller="optedout">Caller on opt-out list</button>
+      </div>
+      <button type="button" id="simulate" class="primary">Simulate missed call</button>
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div id="phone" class="phone" aria-live="polite" aria-label="Caller's phone">
+        <div class="bar">Caller's phone</div>
+        <div id="phone-screen"><p class="status muted">Waiting for a call</p></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="tl-h">
+      <h2 id="tl-h">What happens, step by step</h2>
+      <p id="tl-empty" class="muted">The timeline appears here when a call is missed.</p>
+      <ol id="timeline" class="timeline" aria-live="polite"></ol>
+      <div id="owner-alert" class="outbox" hidden></div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> run these steps with your own phone number and opt-out list.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+
+  const BAD_SHAPE = "That doesn't look like a phone number. Try 10 digits, like (406) 555-0142.";
+
+  /** Normalise a typed phone number, or say why it can't be used. */
+  function normalizePhone(input) {
+    const raw = String(input ?? '').trim();
+    if (!raw) return { ok: false, reason: "Enter the caller's phone number, like (406) 555-0142." };
+    if (raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw)) return { ok: false, reason: BAD_SHAPE };
+    const digits = raw.replace(/\D/g, '');
+    if (raw.startsWith('+') && !raw.startsWith('+1')) {
+      if (digits.length >= 8 && digits.length <= 15 && digits[0] !== '0') return { ok: true, e164: '+' + digits, display: raw.replace(/\s+/g, ' ') };
+      return { ok: false, reason: BAD_SHAPE };
+    }
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return { ok: false, reason: BAD_SHAPE };
+    return { ok: true, e164: '+1' + d, display: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` };
+  }
+
+  function fillTemplate(tpl, vars) {
+    return String(tpl).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  }
+
+  function fmtTime(date) {
+    return new Date(date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+
+  /**
+   * Plan every step for one missed call.
+   * input: { caller, at, recentTexts: { e164: isoTime } }
+   */
+  function planMissedCall(input, cfg = CFG) {
+    const n = normalizePhone(input.caller);
+    if (!n.ok) return { ok: false, error: n.reason, steps: [], textSent: false };
+    const at = new Date(input.at || Date.now());
+    const delay = Math.max(2, Math.min(60, Number(cfg.textBackDelaySeconds) || 20));
+    const biz = cfg.business;
+    const owner = biz.owner;
+    const optOut = (cfg.sampleData.optOutList || []).find((o) => normalizePhone(o.phone).e164 === n.e164);
+    const last = input.recentTexts && input.recentTexts[n.e164];
+    const recent = last && at - new Date(last) < (cfg.quietWindowMinutes ?? 1440) * 60000 && at >= new Date(last);
+
+    const steps = [
+      { id: 'missed', offsetSec: 0, title: 'Missed call', detail: `${n.display} called ${biz.name} and nobody picked up.` },
+      {
+        id: 'optout', offsetSec: 1, title: 'Opt-out list checked',
+        detail: optOut ? `${n.display} is on the opt-out list (${optOut.note}, ${optOut.since}).` : 'Not on the opt-out list.',
+      },
+    ];
+    let outcome;
+    let textSent = false;
+    if (optOut) {
+      steps.push({ id: 'text-skipped', offsetSec: 1, title: 'No text sent', detail: 'The number is on the opt-out list, so no text goes out.' });
+      outcome = 'They opted out of texts, so no text was sent. Call back if needed.';
+    } else if (recent) {
+      steps.push({ id: 'text-skipped', offsetSec: 1, title: 'No second text', detail: `We already texted this number at ${fmtTime(last)}, so no second text goes out yet.` });
+      outcome = `They already got a text at ${fmtTime(last)}, so no second text was sent.`;
+    } else {
+      const sentAt = new Date(at.getTime() + delay * 1000);
+      steps.push({
+        id: 'text', offsetSec: delay, title: `Text-back would be sent, ${delay} seconds after the call`,
+        detail: `To ${n.display} from ${biz.phone}.`,
+        outbound: { channel: 'sms', from: normalizePhone(biz.phone).e164, to: n.e164, body: fillTemplate(cfg.messages.textBack, { business: biz.name }) },
+      });
+      outcome = `A text-back was sent at ${fmtTime(sentAt)}.`;
+      textSent = true;
+    }
+    const alertOffset = textSent ? delay + 1 : 2;
+    steps.push({
+      id: 'owner-alert', offsetSec: alertOffset, title: `Owner alert would be sent to ${owner.name}`,
+      detail: `By text to ${owner.phone}.`,
+      outbound: { channel: 'sms', to: normalizePhone(owner.phone).e164, body: fillTemplate(cfg.messages.ownerAlert, { caller: n.display, time: fmtTime(at), outcome }) },
+    });
+    for (const s of steps) s.time = new Date(at.getTime() + s.offsetSec * 1000).toISOString();
+    return { ok: true, caller: n, steps, textSent };
+  }
+
+  window.Sample = { normalizePhone, planMissedCall, fillTemplate };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const { planMissedCall } = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Missed call, text back · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const recentTexts = {}; // in memory only, gone on reload
+  let run = 0;
+
+  const fmt = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const screen = (...kids) => $('#phone-screen').replaceChildren(...kids);
+  const status = (big, small) => h('div', { className: 'status' }, h('strong', { textContent: big }), small ? h('span', { className: 'muted', textContent: small }) : null);
+
+  function reset() {
+    run++;
+    $('#timeline').replaceChildren();
+    $('#timeline').dataset.done = 'false';
+    $('#owner-alert').hidden = true;
+    $('#owner-alert').replaceChildren();
+    $('#tl-empty').hidden = false;
+    $('#error').hidden = true;
+    screen(h('p', { className: 'status muted', textContent: 'Waiting for a call' }));
+  }
+
+  function showStep(step) {
+    $('#tl-empty').hidden = true;
+    $('#timeline').append(h('li', { dataset: { step: step.id } },
+      h('time', { dateTime: step.time, textContent: `${fmt(step.time)} · +${step.offsetSec}s` }),
+      h('strong', { textContent: step.title }),
+      h('span', { textContent: step.detail })));
+
+    if (step.id === 'missed') screen(status('No answer', `Called ${CFG.business.name}`));
+    if (step.id === 'text-skipped') screen(status('No answer', 'No text: ' + step.detail.toLowerCase()));
+    if (step.id === 'text') {
+      screen(status('No answer', `Called ${CFG.business.name}`),
+        h('div', { className: 'outbox' },
+          h('span', { className: 'tag', textContent: `Text that would be sent · from ${CFG.business.phone}` }),
+          h('p', { className: 'bubble', textContent: step.outbound.body })));
+    }
+    if (step.id === 'owner-alert') {
+      $('#owner-alert').replaceChildren(
+        h('span', { className: 'tag', textContent: `Owner alert that would be sent to ${CFG.business.owner.name} · ${CFG.business.owner.phone}` }),
+        h('p', { textContent: step.outbound.body }));
+      $('#owner-alert').hidden = false;
+    }
+  }
+
+  function simulate() {
+    reset();
+    const plan = planMissedCall({ caller: $('#caller').value, at: new Date(), recentTexts });
+    if (!plan.ok) {
+      $('#error').textContent = plan.error;
+      $('#error').hidden = false;
+      $('#tl-empty').hidden = false;
+      return;
+    }
+    const text = plan.steps.find((s) => s.id === 'text');
+    if (text) recentTexts[plan.caller.e164] = text.time;
+    screen(status('Calling…', CFG.business.name));
+    const mine = run;
+    const gap = Math.max(0, Number(CFG.playbackMs) || 0);
+    plan.steps.forEach((step, i) => setTimeout(() => {
+      if (mine !== run) return;
+      showStep(step);
+      if (i === plan.steps.length - 1) $('#timeline').dataset.done = 'true';
+    }, gap * (i + 1)));
+  }
+
+  document.querySelectorAll('[data-caller]').forEach((b) =>
+    b.addEventListener('click', () => { $('#caller').value = CFG.sampleData.callers[b.dataset.caller]; $('#caller').focus(); }));
+  $('#simulate').addEventListener('click', simulate);
+  $('#caller').addEventListener('keydown', (e) => { if (e.key === 'Enter') simulate(); });
+  reset();
+})();
+</script>
+</body>
+</html>

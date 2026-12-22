@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Tallpine Roofing & Gutters", owner: { name: "Marisol" } },
+  colors: { accent: "#1d4ed8" },
+  tools: ["n8n", "HubSpot", "Slack"],
+  alert: { via: "Slack", to: "#new-leads", minTier: "warm" },  // cold leads go to the weekly digest instead
+  crm: { name: "HubSpot", source: "Website form" },
+  scoring: {
+    max: 100,
+    tiers: { hot: 60, warm: 35 },
+    inServiceArea: 20,
+    hasPhone: 10,
+    budget: { "Under $1,000": 0, "$1,000 to $5,000": 10, "$5,000 to $15,000": 20, "Over $15,000": 30 },
+    timeline: { "This week": 25, "This month": 15, "In 1 to 3 months": 5, "Just looking": 0 },
+    urgentWords: { words: ["leak", "urgent", "asap", "storm", "emergency"], points: 15 }
+  },
+  sampleData: {
+    services: ["Roof repair", "Roof replacement", "Gutter cleaning", "Inspection"],
+    serviceAreaZips: ["59801", "59802", "59803", "59804", "59808"],
+    examples: {
+      hot: { name: "Jordan Pike", email: "jordan.pike@example.com", phone: "(406) 555-0142", zip: "59801", service: "Roof repair", budget: "Over $15,000", timeline: "This week", message: "Storm took shingles off, small leak in the attic." },
+      cold: { name: "Sam Ortiz", email: "sam@example.org", phone: "", zip: "10001", service: "Inspection", budget: "Under $1,000", timeline: "Just looking", message: "" }
+    }
+  }
+};
+</script>
+<title>Lead in, alert out · Working sample</title>
+<style>
+:root { --accent: #1d4ed8; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.stack > * + * { margin-top: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+label .opt { font-weight: 400; color: var(--muted); }
+input, textarea, select { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); }
+textarea { min-height: 84px; resize: vertical; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+.field { margin-bottom: 12px; }
+.row2 { display: grid; gap: 0 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.field-error { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.chips button { font-size: 14px; padding: 6px 10px; }
+.error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 12px; background: #fff; }
+.outbox .tag, .note .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.outbox pre { margin: 0; font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.note { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #fafbfc; }
+.note .tag { color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.score { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.score .num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 1px solid currentColor; }
+.badge.hot { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); }
+.badge.warm { color: #8a5a00; }
+.badge.cold { color: var(--muted); }
+ul.reasons { list-style: none; padding: 0; margin: 12px 0 0; font-size: 14px; }
+ul.reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--line); }
+ul.reasons li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.kv th, table.kv td { text-align: left; vertical-align: top; padding: 5px 0; border-top: 1px solid var(--line); }
+table.kv th { width: 38%; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted); padding-right: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Lead in, alert out</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">A lead fills in the form. It is scored by plain rules, the team gets an alert if it is worth one, and a CRM contact is created. Fill it in, or use an example.</p>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="form-h">
+      <h2 id="form-h">Request a quote</h2>
+      <div class="chips">Examples:
+        <button type="button" data-fill="hot">Hot lead</button>
+        <button type="button" data-fill="cold">Cold lead</button>
+      </div>
+      <form id="lead" novalidate autocomplete="off">
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input id="f-name" name="name" aria-describedby="err-name">
+          <p id="err-name" class="field-error" hidden></p>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-email">Email</label>
+            <input id="f-email" name="email" type="email" inputmode="email" aria-describedby="err-email">
+            <p id="err-email" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-phone">Phone <span class="opt">(optional)</span></label>
+            <input id="f-phone" name="phone" type="tel" inputmode="tel" aria-describedby="err-phone">
+            <p id="err-phone" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-zip">ZIP code</label>
+            <input id="f-zip" name="zip" inputmode="numeric" aria-describedby="err-zip">
+            <p id="err-zip" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-service">Service</label>
+            <select id="f-service" name="service" aria-describedby="err-service"></select>
+            <p id="err-service" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f-budget">Budget <span class="opt">(optional)</span></label>
+            <select id="f-budget" name="budget" aria-describedby="err-budget"></select>
+            <p id="err-budget" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-timeline">When <span class="opt">(optional)</span></label>
+            <select id="f-timeline" name="timeline" aria-describedby="err-timeline"></select>
+            <p id="err-timeline" class="field-error" hidden></p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-message">Message <span class="opt">(optional)</span></label>
+          <textarea id="f-message" name="message" aria-describedby="err-message"></textarea>
+          <p id="err-message" class="field-error" hidden></p>
+        </div>
+        <button type="submit" id="submit" class="primary">Send request</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h">What happens next</h2>
+      <p id="res-empty" class="muted">Send the form to see the score, the alert and the CRM contact.</p>
+      <div id="results" class="stack" hidden aria-live="polite">
+        <div id="score"></div>
+        <div id="alert"></div>
+        <div id="crm" class="outbox"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own form, channel and CRM.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const LIMITS = { name: 100, email: 254, phone: 30, zip: 10, message: 2000 };
+  const TIER_RANK = { cold: 0, warm: 1, hot: 2 };
+
+  // Drop control and text-direction characters so pasted text can't garble the page.
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  const tooLong = (label, n, max) => `${label} is too long (${n.toLocaleString('en-US')} characters). Keep it under ${max.toLocaleString('en-US')}.`;
+
+  function normalizePhone(raw) {
+    if (raw.length > LIMITS.phone || !/^\+?[\d\s().-]+$/.test(raw)) return null;
+    const digits = raw.replace(/\D/g, '');
+    const d = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
+    if (d.length !== 10 || /^[01]/.test(d)) return null;
+    return '+1' + d;
+  }
+  const showPhone = (e164) => (e164 ? `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}` : '');
+
+  /** Check a submitted lead. Returns { ok, errors: {field: message}, lead }. */
+  function validateLead(input, cfg = CFG) {
+    const v = {};
+    for (const k of ['name', 'email', 'phone', 'zip', 'service', 'budget', 'timeline', 'message']) v[k] = clean(input[k]);
+    const errors = {};
+    if (!v.name) errors.name = 'Enter a name.';
+    else if (v.name.length > LIMITS.name) errors.name = tooLong('Name', v.name.length, LIMITS.name);
+    if (!v.email) errors.email = 'Enter an email address.';
+    else if (v.email.length > LIMITS.email || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v.email) || !/\.[^\s@.]{2,}$/.test(v.email))
+      errors.email = "That email address doesn't look right. It should look like name@example.com.";
+    let phone = '';
+    if (v.phone) {
+      phone = normalizePhone(v.phone);
+      if (!phone) errors.phone = "That phone number doesn't look right. Use 10 digits, like (406) 555-0142.";
+    }
+    if (!v.zip) errors.zip = 'Enter a ZIP code.';
+    else if (!/^\d{5}$/.test(v.zip)) errors.zip = 'A ZIP code is 5 digits, like 59801.';
+    if (!cfg.sampleData.services.includes(v.service)) errors.service = 'Choose a service.';
+    if (v.budget && !(v.budget in cfg.scoring.budget)) errors.budget = 'Choose a budget from the list.';
+    if (v.timeline && !(v.timeline in cfg.scoring.timeline)) errors.timeline = 'Choose from the list.';
+    if (v.message.length > LIMITS.message) errors.message = tooLong('Message', v.message.length, LIMITS.message);
+    const ok = Object.keys(errors).length === 0;
+    return { ok, errors, lead: ok ? { ...v, email: v.email.toLowerCase(), phone } : null };
+  }
+
+  /** Score a clean lead by the rules in config. Reasons always add up to the score. */
+  function scoreLead(lead, cfg = CFG) {
+    const r = cfg.scoring;
+    const reasons = [];
+    const inArea = cfg.sampleData.serviceAreaZips.includes(lead.zip);
+    reasons.push(inArea ? { label: `In service area (${lead.zip})`, points: r.inServiceArea } : { label: `Outside service area (${lead.zip})`, points: 0 });
+    reasons.push(lead.phone ? { label: 'Left a phone number', points: r.hasPhone } : { label: 'No phone number', points: 0 });
+    reasons.push({ label: `Budget: ${lead.budget || 'not given'}`, points: r.budget[lead.budget] || 0 });
+    reasons.push({ label: `When: ${lead.timeline || 'not given'}`, points: r.timeline[lead.timeline] || 0 });
+    const msg = lead.message.toLowerCase();
+    const hits = r.urgentWords.words.filter((w) => new RegExp('\\b' + w + '\\b').test(msg));
+    if (hits.length) reasons.push({ label: `Urgent words in message: ${hits.join(', ')}`, points: r.urgentWords.points });
+    const sum = reasons.reduce((a, x) => a + x.points, 0);
+    const score = Math.max(0, Math.min(r.max, sum));
+    if (score !== sum) reasons.push({ label: `Capped at ${score}`, points: score - sum });
+    const tier = score >= r.tiers.hot ? 'hot' : score >= r.tiers.warm ? 'warm' : 'cold';
+    return { score, tier, reasons };
+  }
+
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+  /** The team alert, or why none goes out. */
+  function buildAlert(lead, sc, cfg = CFG) {
+    const a = cfg.alert;
+    if (TIER_RANK[sc.tier] < TIER_RANK[a.minTier]) {
+      return { send: false, reason: `No alert: ${sc.tier} leads go to the weekly digest instead of ${a.to}.` };
+    }
+    const lines = [
+      `New ${cap(sc.tier)} lead (${sc.score}/100) for ${cfg.business.name}`,
+      `${lead.name} · ${lead.service} · ZIP ${lead.zip}`,
+      `Budget: ${lead.budget || 'not given'} · When: ${lead.timeline || 'not given'}`,
+      `${lead.email} · ${showPhone(lead.phone) || 'no phone'}`,
+    ];
+    if (lead.message) lines.push(`"${clip(lead.message, 280)}"`);
+    return { send: true, via: a.via, to: a.to, text: lines.join('\n') };
+  }
+
+  /** The CRM contact that would be created. */
+  function buildCrmRow(lead, sc, cfg = CFG) {
+    const [first, ...rest] = lead.name.split(/\s+/);
+    return {
+      system: cfg.crm.name,
+      object: 'contact',
+      fields: {
+        firstname: first, lastname: rest.join(' '), email: lead.email, phone: lead.phone, zip: lead.zip,
+        service: lead.service, budget: lead.budget, timeline: lead.timeline,
+        lead_score: sc.score, lead_tier: cap(sc.tier), lead_source: cfg.crm.source, notes: lead.message,
+      },
+    };
+  }
+
+  window.Sample = { validateLead, scoreLead, buildAlert, buildCrmRow };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Lead in, alert out · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+
+  const options = (sel, items, placeholder) => sel.replaceChildren(h('option', { value: '', textContent: placeholder }), ...items.map((t) => h('option', { value: t, textContent: t })));
+  options($('#f-service'), CFG.sampleData.services, 'Choose a service');
+  options($('#f-budget'), Object.keys(CFG.scoring.budget), 'Choose (optional)');
+  options($('#f-timeline'), Object.keys(CFG.scoring.timeline), 'Choose (optional)');
+
+  const form = $('#lead');
+  const FIELDS = ['name', 'email', 'phone', 'zip', 'service', 'budget', 'timeline', 'message'];
+
+  function showErrors(errors) {
+    for (const f of FIELDS) {
+      const input = form.elements[f];
+      const msg = errors[f];
+      input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+      $('#err-' + f).textContent = msg || '';
+      $('#err-' + f).hidden = !msg;
+    }
+  }
+
+  function render(lead) {
+    const sc = S.scoreLead(lead);
+    const alert = S.buildAlert(lead, sc);
+    const row = S.buildCrmRow(lead, sc);
+
+    $('#score').replaceChildren(
+      h('div', { className: 'score' },
+        h('span', { className: 'num', textContent: String(sc.score) }),
+        h('span', { className: 'muted', textContent: 'of 100' }),
+        h('span', { className: 'badge ' + sc.tier, textContent: sc.tier[0].toUpperCase() + sc.tier.slice(1) + ' lead' })),
+      h('ul', { className: 'reasons' }, ...sc.reasons.map((r) =>
+        h('li', {}, h('span', { textContent: r.label }), h('span', { textContent: (r.points >= 0 ? '+' : '') + r.points })))));
+
+    const box = $('#alert');
+    if (alert.send) {
+      box.className = 'outbox';
+      box.replaceChildren(h('span', { className: 'tag', textContent: `${alert.via} message that would be sent to ${alert.to}` }), h('pre', { textContent: alert.text }));
+    } else {
+      box.className = 'note';
+      box.replaceChildren(h('span', { className: 'tag', textContent: 'Alert' }), h('p', { style: 'margin:0', textContent: alert.reason }));
+    }
+
+    $('#crm').replaceChildren(
+      h('span', { className: 'tag', textContent: `Contact that would be created in ${row.system}` }),
+      h('table', { className: 'kv' }, h('tbody', {}, ...Object.entries(row.fields).map(([k, v]) =>
+        h('tr', {}, h('th', { scope: 'row', textContent: k }), h('td', { textContent: v === '' ? '(blank)' : String(v) }))))));
+
+    $('#res-empty').hidden = true;
+    $('#results').hidden = false;
+    if (window.innerWidth < 780) $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = Object.fromEntries(FIELDS.map((f) => [f, form.elements[f].value]));
+    const v = S.validateLead(input);
+    showErrors(v.errors);
+    if (!v.ok) {
+      const n = Object.keys(v.errors).length;
+      $('#form-error').textContent = `Fix the ${n === 1 ? 'field' : n + ' fields'} marked above. Nothing was sent.`;
+      $('#form-error').hidden = false;
+      $('#results').hidden = true;
+      $('#res-empty').hidden = false;
+      form.elements[FIELDS.find((f) => v.errors[f])].focus();
+      return;
+    }
+    $('#form-error').hidden = true;
+    render(v.lead);
+  });
+
+  document.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => {
+    const ex = CFG.sampleData.examples[b.dataset.fill];
+    for (const f of FIELDS) form.elements[f].value = ex[f] || '';
+    showErrors({});
+    $('#form-error').hidden = true;
+  }));
+})();
+</script>
+</body>
+</html>

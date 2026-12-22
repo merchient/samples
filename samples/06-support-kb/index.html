@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script id="config">
+/* ── CONFIG: change this block to re-skin the sample for one buyer ── */
+window.SAMPLE_CONFIG = {
+  business: { name: "Meadowlark Pet Lodge" },
+  colors: { accent: "#4d7c0f" },
+  tools: ["n8n", "Claude", "Zendesk"],
+  handoff: { system: "Zendesk", team: "the front desk" },
+  maxQuestionChars: 500,
+  minScore: 2,
+  // Words that mean "let me talk to someone": hand off straight away.
+  personWords: ["human", "person", "someone", "agent", "staff", "speak to", "talk to", "call me"],
+  sampleData: {
+    // The knowledge base. Keywords marked with * are weak on their own (count 1, not 2).
+    faq: [
+      { id: "hours", question: "What are your drop-off and pick-up times?",
+        keywords: ["drop off", "drop-off", "pick up", "pickup", "hours", "open", "close", "*what time", "*when"],
+        answer: "Drop-off is 7:30 to 10:00 AM and pick-up is 4:00 to 6:30 PM, Monday to Saturday. On Sundays we're open for pick-up only, 4:00 to 6:00 PM." },
+      { id: "prices", question: "How much does boarding cost?",
+        keywords: ["price", "cost", "*how much", "rate", "per night", "nightly", "fee", "charge"],
+        answer: "Dog boarding is $48 a night and cat boarding is $32 a night. A second pet in the same room is $30 a night. Play groups and medication are included." },
+      { id: "vaccines", question: "Which vaccinations does my dog need?",
+        keywords: ["vaccine", "vaccination", "shot", "rabies", "bordetella", "kennel cough", "record"],
+        answer: "Dogs need current rabies, DHPP and bordetella. Cats need rabies and FVRCP. Please email the records before the first stay." },
+      { id: "cats", question: "Do you board cats?",
+        keywords: ["cat", "kitten", "feline"],
+        answer: "Yes. Cats stay in a separate, quiet cat room with their own condos, away from the dogs." },
+      { id: "food", question: "Can I bring my pet's own food?",
+        keywords: ["food", "feed", "diet", "meal", "treat", "kibble"],
+        answer: "Yes, please bring their usual food in a labelled bag or container with feeding instructions. Sudden food changes can upset their stomach." },
+      { id: "meds", question: "Can you give my pet medication?",
+        keywords: ["medication", "medicine", "med", "pill", "insulin", "injection"],
+        answer: "Yes, at no extra charge. Bring the medication in its original packaging and we'll go through the doses with you at drop-off." },
+      { id: "cancel", question: "What is your cancellation policy?",
+        keywords: ["cancel", "cancellation", "refund", "reschedule", "change my booking"],
+        answer: "Cancel or change up to 48 hours before drop-off at no charge. Inside 48 hours, the first night is charged. Holiday bookings need 7 days' notice." },
+      { id: "updates", question: "Can I see how my pet is doing?",
+        keywords: ["photo", "picture", "update", "webcam", "camera", "check on", "how my pet"],
+        answer: "Yes. We send a photo and a short note every evening of the stay, by text or email, whichever you prefer." },
+      { id: "play", question: "Will my dog get exercise and play time?",
+        keywords: ["play", "exercise", "walk", "playgroup", "outside", "run around"],
+        answer: "Dogs get two outdoor play sessions a day in small groups matched by size and energy, plus a lead walk. Dogs who prefer their own company get one-to-one time instead." },
+      { id: "location", question: "Where are you and where do I park?",
+        keywords: ["*where", "address", "location", "park", "parking", "direction"],
+        answer: "We're at 12 Fieldstone Lane, behind the garden centre. Park in the bays marked 'Lodge drop-off' by the side gate." }
+    ]
+  }
+};
+</script>
+<title>Support answers from a knowledge base · Working sample</title>
+<style>
+:root { --accent: #4d7c0f; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; --card: #fff; --bad: #b42318; --radius: 10px; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+header { padding: 8px 0 4px; }
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 4px; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0 0 12px; font-size: 17px; }
+.sample-note { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+input { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #c9ced4; border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; border: 1px solid #c9ced4; background: #fff; color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; flex: 0 0 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chips button { font-size: 14px; padding: 6px 10px; text-align: left; }
+.error { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; color: var(--bad); background: #fef3f2; border: 1px solid #fecdca; font-size: 15px; }
+.outbox { margin-top: 10px; border: 1px dashed var(--accent); border-radius: var(--radius); padding: 10px 12px; background: #fff; }
+.outbox .tag { display: block; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.outbox dl { margin: 0; font-size: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; }
+.outbox dt { color: var(--muted); }
+.outbox dd { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+footer { margin: 20px 0 8px; font-size: 13px; color: var(--muted); }
+
+.chat { display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
+.msg { max-width: 88%; padding: 10px 12px; border-radius: 14px; white-space: pre-wrap; }
+.msg p { margin: 0; }
+.msg.you { align-self: flex-end; background: color-mix(in srgb, var(--accent) 12%, #fff); border-bottom-right-radius: 4px; }
+.msg.bot { align-self: flex-start; background: #f1f3f5; border-bottom-left-radius: 4px; }
+.msg .source { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: normal; }
+.ask { display: flex; gap: 8px; margin-top: 14px; }
+.how { margin: 16px 0 0; padding: 12px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.how strong { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Support answers from a knowledge base</p>
+    <h1 data-bind="business"></h1>
+  </header>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <p class="lede">Ask a question. It is answered only from the help articles, with the article shown. If nothing fits, it goes to a person. No answer is made up.</p>
+
+  <section class="card" aria-labelledby="chat-h">
+    <h2 id="chat-h">Ask us</h2>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="ask">
+      <input id="question" placeholder="Type a question" aria-label="Your question" autocomplete="off">
+      <button type="button" id="ask" class="primary">Ask</button>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="chips" id="suggest" aria-label="Example questions"></div>
+    <p class="how"><strong>How this sample answers:</strong> it matches keywords against a small built-in FAQ. The live version uses an AI model (<span data-bind="model"></span>) that reads your help articles and answers only from them. Anything they don't cover goes to a person.</p>
+  </section>
+
+  <footer>
+    <p>In the live build, <span data-bind="tools"></span> do this with your own help articles and support inbox.</p>
+  </footer>
+</div>
+
+<script id="logic">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const STOP = new Set('a an the i you we me my our your it he she his her they them their is are was be am do does did can could will would should to of and or for in on at with about from by this that there have has need want please get any some what which who how hi hello'.split(' '));
+
+  const clean = (v) => String(v ?? '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+  const tokens = (s) => (s.toLowerCase().replace(/'s\b/g, '').match(/[a-z0-9]+/g) || []).map(stem);
+  const hasPhrase = (toks, phrase) => {
+    const p = tokens(phrase);
+    for (let i = 0; i + p.length <= toks.length; i++) if (p.every((w, j) => toks[i + j] === w)) return true;
+    return false;
+  };
+
+  /** Score every FAQ entry against a question. Keyword = 2 (or 1 if starred); shared word with the FAQ question = 1. */
+  function rank(q, cfg = CFG) {
+    const toks = tokens(q);
+    const words = new Set(toks.filter((w) => !STOP.has(w)));
+    return cfg.sampleData.faq.map((e) => {
+      const matched = [];
+      let score = 0;
+      for (const k of e.keywords) {
+        const weak = k.startsWith('*');
+        const kw = weak ? k.slice(1) : k;
+        if (hasPhrase(toks, kw) && !matched.some((m) => tokens(m).join(' ') === tokens(kw).join(' '))) { score += weak ? 1 : 2; matched.push(kw); }
+      }
+      for (const w of new Set(tokens(e.question))) {
+        if (words.has(w) && !matched.some((m) => tokens(m).includes(w))) { score += 1; matched.push(w); }
+      }
+      return { entry: e, score, matched };
+    }).sort((a, b) => b.score - a.score);
+  }
+
+  /**
+   * Answer a question from the FAQ, or hand it to a person.
+   * kind: 'answer' (text is the FAQ answer, word for word) | 'handoff' | 'error'.
+   */
+  function answer(question, cfg = CFG) {
+    const q = clean(question);
+    if (!q) return { kind: 'error', message: 'Type a question first, or tap one of the examples.' };
+    if (q.length > cfg.maxQuestionChars) {
+      return { kind: 'error', message: `That's too long for one question (${q.length.toLocaleString('en-US')} characters). Keep it under ${cfg.maxQuestionChars}.` };
+    }
+    const ticket = {
+      system: cfg.handoff.system,
+      subject: q.length > 60 ? q.slice(0, 59) + '…' : q,
+      body: q,
+      tags: ['faq-assistant', 'needs-a-person'],
+    };
+    const toks = tokens(q);
+    if (cfg.personWords.some((p) => hasPhrase(toks, p))) {
+      return { kind: 'handoff', reason: 'You asked for a person.', ticket };
+    }
+    const [best] = rank(q, cfg);
+    if (!best || best.score < cfg.minScore) {
+      return { kind: 'handoff', reason: "None of the help articles answer this.", ticket };
+    }
+    return { kind: 'answer', entry: { id: best.entry.id, question: best.entry.question }, text: best.entry.answer, matched: best.matched, score: best.score };
+  }
+
+  window.Sample = { answer, rank, tokens };
+})();
+</script>
+
+<script id="ui">
+(() => {
+  const CFG = window.SAMPLE_CONFIG;
+  const S = window.Sample;
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, { dataset, ...props } = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    if (dataset) Object.assign(e.dataset, dataset);
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const listWords = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+  document.documentElement.style.setProperty('--accent', CFG.colors.accent);
+  document.title = `Support answers · ${CFG.business.name} · Working sample`;
+  for (const e of document.querySelectorAll('[data-bind="business"]')) e.textContent = CFG.business.name;
+  for (const e of document.querySelectorAll('[data-bind="tools"]')) e.textContent = listWords(CFG.tools);
+  const model = CFG.tools.find((t) => !['n8n', CFG.handoff.system].includes(t)) || 'an AI model';
+  for (const e of document.querySelectorAll('[data-bind="model"]')) e.textContent = model;
+
+  const chat = $('#chat');
+  const add = (cls, ...kids) => {
+    chat.append(h('div', { className: 'msg ' + cls }, ...kids));
+    while (chat.children.length > 30) chat.firstElementChild.remove();
+  };
+  add('bot', h('p', { textContent: `Hi! Ask anything about staying at ${CFG.business.name}.` }));
+
+  function showError(msg) {
+    $('#error').textContent = msg || '';
+    $('#error').hidden = !msg;
+  }
+
+  function ask(text) {
+    const r = S.answer(text);
+    if (r.kind === 'error') return showError(r.message);
+    showError('');
+    add('you', h('p', { textContent: text.trim() }));
+    if (r.kind === 'answer') {
+      add('bot', h('p', { textContent: r.text }),
+        h('span', { className: 'source', textContent: `Answer from the FAQ: "${r.entry.question}" · matched: ${r.matched.join(', ')}` }));
+    } else {
+      add('bot',
+        h('p', { textContent: `${r.reason} I've passed it to a person at ${CFG.business.name}, and ${CFG.handoff.team} will reply.` }),
+        h('div', { className: 'outbox' },
+          h('span', { className: 'tag', textContent: `Ticket that would be created in ${r.ticket.system} for ${CFG.handoff.team}` }),
+          h('dl', {},
+            h('dt', { textContent: 'Subject' }), h('dd', { textContent: r.ticket.subject }),
+            h('dt', { textContent: 'Question' }), h('dd', { textContent: r.ticket.body }),
+            h('dt', { textContent: 'Tags' }), h('dd', { textContent: r.ticket.tags.join(', ') }))));
+    }
+    $('#question').value = '';
+    chat.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  $('#suggest').replaceChildren(...[...CFG.sampleData.faq.slice(0, 3).map((e) => e.question), 'Do you sell lawn mowers?']
+    .map((q) => h('button', { type: 'button', dataset: { q }, textContent: q, onclick: () => ask(q) })));
+  $('#ask').addEventListener('click', () => ask($('#question').value));
+  $('#question').addEventListener('keydown', (e) => { if (e.key === 'Enter') ask($('#question').value); });
+})();
+</script>
+</body>
+</html>

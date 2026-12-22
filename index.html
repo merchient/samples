@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automation samples</title>
+<style>
+:root { --accent: #0f766e; --ink: #1d2125; --muted: #5d6670; --line: #e2e5e9; --bg: #f6f7f8; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
+h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.2; }
+.sample-note { margin: 0 0 20px; font-size: 13px; color: var(--muted); }
+ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+li a { display: block; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+li a:hover, li a:focus-visible { border-color: var(--accent); outline: none; }
+li strong { display: block; color: var(--accent); }
+li span { color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Automation samples</h1>
+  <p class="sample-note">Working sample with example data. The live build connects to your own tools.</p>
+  <ol id="samples">
+    <li><a href="samples/01-lead-alert/index.html"><strong>1. Lead in, alert out</strong><span>A form lead is scored by rules, the team alert and the CRM contact are shown.</span></a></li>
+    <li><a href="samples/02-missed-call/index.html"><strong>2. Missed call, text back</strong><span>A missed call gets a text within a minute, unless opted out, and the owner is alerted.</span></a></li>
+    <li><a href="samples/03-doc-to-data/index.html"><strong>3. Document to data</strong><span>An invoice's vendor, dates, lines and total are read, doubts flagged, and the bill shown.</span></a></li>
+    <li><a href="samples/04-booking/index.html"><strong>4. Booking and reminders</strong><span>Pick a time; double booking is blocked, and the confirmation and reminders are shown with send times.</span></a></li>
+    <li><a href="samples/05-data-dashboard/index.html"><strong>5. Data pipeline dashboard</strong><span>Scraped prices are checked and compared daily, with filters, a change log and a summary.</span></a></li>
+    <li><a href="samples/06-support-kb/index.html"><strong>6. Support answers from a knowledge base</strong><span>Questions are answered only from the FAQ, with the source shown, or handed to a person.</span></a></li>
+  </ol>
+</div>
+</body>
+</html>
